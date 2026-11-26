@@ -47,6 +47,20 @@ BLE_CONTRACT_DIR=/path/to/contract swift test
 BLE_SIM_ONLY=<id>,<id> swift test --filter ContractSimTests
 ```
 
+## peripheral 역할 sim 러너
+
+`PeripheralContractSimTests` 가 `contract/peripheral-role/` 의 `runsOn: sim` + ios 대상 시나리오를 돌립니다.
+가짜 플랫폼 서버(`CBPeripheralManager` 자리)와 가짜 상대 central 위에서 실제 `NucodeBlePeripheral` 을 씁니다.
+시나리오마다 `CONTRACT|ios|<id>|<레인>|<기록>` 줄과 `CONTRACT|ios|<id>|verdict|PASS` 줄을 출력합니다.
+`BLE_SIM_ONLY`(쉼표 목록)로 시나리오를 고르고, `BLE_SIM_SCALE`(기본 0.1)로 시간 배율을 바꿉니다.
+
+```sh
+swift test --filter PeripheralContractSimTests
+BLE_SIM_ONLY=<id>,<id> swift test --filter PeripheralContractSimTests
+```
+
+읽기 규칙 사례(`contract/peripheral-role/format-tests/load-cases.json`)는 `swift test --filter PeripheralRoleFormatTests` 가 봅니다.
+
 ## device 러너
 
 `DeviceTests/` 는 XCTest 호스트 앱(xcodegen, 서명 팀 `MC4R3V2C33`)입니다. `runsOn: device` 시나리오를 실기기(iPhone XR)에서 돌립니다.

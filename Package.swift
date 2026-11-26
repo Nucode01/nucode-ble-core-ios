@@ -18,10 +18,16 @@ let package = Package(
         .target(name: "BleCoreFakes", dependencies: ["NucodeBleCore", "BleContract"]),
         // 계약 러너의 공통 부분: 공개 API 를 ScenarioBackend 로 잇는다. sim·device 러너가 같은 소스를 쓴다(product 아님)
         .target(name: "BleContractBackend", dependencies: ["BleContract", "NucodeBleCore"]),
+        // peripheral 역할 계약 러너의 공통 부분: 공개 BLEPeripheral 을 RoleTarget 으로 잇는다(product 아님)
+        .target(name: "BlePeripheralContractBackend", dependencies: ["BleContract", "NucodeBlePeripheral", "NucodeBleCore"]),
         .testTarget(name: "BleContractTests", dependencies: ["BleContract"]),
         .testTarget(name: "NucodeBleCoreTests", dependencies: ["NucodeBleCore", "BleCoreFakes", "BleContract"]),
         .testTarget(name: "NucodeBlePeripheralTests", dependencies: ["NucodeBlePeripheral", "NucodeBleCore", "BleContract"]),
         .testTarget(name: "ContractSimTests", dependencies: ["BleContractBackend", "BleCoreFakes", "BleContract", "NucodeBleCore"]),
+        .testTarget(
+            name: "PeripheralContractSimTests",
+            dependencies: ["BlePeripheralContractBackend", "BleContract", "NucodeBlePeripheral", "NucodeBleCore"]
+        ),
     ],
     swiftLanguageModes: [.v6]
 )
