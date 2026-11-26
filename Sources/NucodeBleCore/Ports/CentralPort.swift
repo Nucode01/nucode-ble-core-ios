@@ -31,10 +31,15 @@ package protocol CentralPortDelegate: AnyObject {
     func central(_ central: any CentralPort, willRestoreState peripherals: [any PeripheralPort])
 }
 
+/// 어댑터 판정이 읽는 manager 값. central·peripheral manager 가 같이 쓴다(`AdapterMonitor.attach`)
 @BLECoreActor
-package protocol CentralPort: AnyObject {
+package protocol ManagerStatePort: AnyObject {
     var state: CentralPortState { get }
     var authorization: PortAuthorization { get }
+}
+
+@BLECoreActor
+package protocol CentralPort: ManagerStatePort {
     var delegate: (any CentralPortDelegate)? { get set }
 
     /// 스캔은 하나뿐이다. 다시 부르면 앞 조건을 대체하고 `stopScan` 은 전부 멈춘다.

@@ -46,7 +46,9 @@ package final class AdapterMonitor {
 
     package let states = StateBroadcaster<AdapterState>(.unknown)
     private let clock: any BLEClock
-    private var central: (any CentralPort)?
+    /// 닫힌 뒤 판정 대기가 끝나는 실패. central 은 `CLIENT_CLOSED`, peripheral 은 자기 닫힘 코드를 넣는다
+    private let closedFailure: BLEFailure
+    private var central: (any ManagerStatePort)?
     /// 어댑터 판정 상태의 유일한 주인. 대입은 `dispatch` 안에서만 한다
     private var core = AdapterCore.State()
     private var gates: [AdapterCore.GateID: AdapterGate] = [:]
@@ -55,8 +57,9 @@ package final class AdapterMonitor {
     private var cancelledInBatch: Set<AdapterCore.GateID> = []
     private var observers: [@BLECoreActor (AdapterState) -> Void] = []
 
-    package init(clock: any BLEClock) {
+    package init(clock: any BLEClock, closedFailure: BLEFailure = AdapterMonitor.closedError().failure) {
         self.clock = clock
+        self.closedFailure = closedFailure
     }
 
     package var isClosed: Bool { AdapterCore.isClosed(core) }
@@ -78,8 +81,14 @@ package final class AdapterMonitor {
         dispatch(.usageDescriptionMissing)
     }
 
+    /// manager 를 만들기 전 권한 값만 게시한다. 거부·제한이면 `unauthorized(canRequest: false)`, 아니면 `unknown` 이다
+    package func publishBeforeStart(authorization: PortAuthorization) {
+        guard central == nil else { return }
+        dispatch(.platform(.unknown, Self.authorization(authorization)))
+    }
+
     /// manager 가 만들어졌다. 지금 값으로 판정을 시작한다
-    package func attach(_ central: any CentralPort) {
+    package func attach(_ central: any ManagerStatePort) {
         self.central = central
         refresh()
     }
@@ -154,7 +163,7 @@ package final class AdapterMonitor {
             case .admitted: gate.finish(.success(()))
             case .failed(let failure): gate.finish(.failure(BLEError(failure: failure)))
             case .cancelled: gate.finish(.failure(CancellationError()))
-            case .closed: gate.finish(.failure(Self.closedError()))
+            case .closed: gate.finish(.failure(BLEError(failure: closedFailure)))
             }
         case .closeStates:
             states.close()
