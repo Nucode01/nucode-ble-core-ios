@@ -20,6 +20,7 @@ NucodeBleCore 를 처음 보는 iOS 개발자가 이 가이드만 따라 해서 
 | [레시피: 연결 유지 · 여러 기기](recipes/connection.md) | autoReconnect · 복구 감시와 포기 · 블루투스 끄고 켜기 · 여러 기기 · 세션 다시 얻기 |
 | [레시피: 실패 처리 · 이벤트 · 스냅샷](recipes/errors-diagnostics.md) | 실패 문구 · 재시도 판단 · 코드표 · CoreBluetooth 원인 · 이벤트 로그 · 스냅샷 |
 | [레시피: 앱 구조에 넣기](recipes/app-integration.md) | client 소유 · SwiftUI 모델 · 상태 복원(백그라운드 재실행) · 시험에서 client 바꿔 끼우기 · `close()` |
+| [레시피: 폰을 peripheral 로 쓰기](recipes/peripheral.md) | add-on `NucodeBlePeripheral`: 광고 · 서비스 등록 · 요청 기록 · notify · 제약 |
 | [문제 해결과 한계](troubleshooting.md) | 자주 틀리는 것 · FAQ · 한계와 검증 범위 |
 
 처음이면 이 페이지 → 설치 → 핵심 개념 → 필요한 레시피 순서로 읽으세요.
@@ -34,6 +35,7 @@ NucodeBleCore 는 iOS 앱이 BLE 기기(peripheral)에 **central** 로 붙을 �
 CoreBluetooth 를 직접 쓰면 delegate 콜백으로 흩어지는 흐름, 연결 · 탐색 · 구독 복원 순서, 끊김 뒤 재연결,
 블루투스 끄고 켜기, 앱이 시스템에 의해 종료된 뒤의 상태 복원을 앱이 모두 떠안게 됩니다.
 이 라이브러리는 그 일을 `async/await` API 뒤에서 처리합니다.
+폰이 광고를 내보내고 GATT 서버가 되는 peripheral 역할은 add-on product `NucodeBlePeripheral` 로 따로 제공합니다([폰을 peripheral 로 쓰기](recipes/peripheral.md)).
 
 Android 판(`kr.co.nucode:ble-core`)과 **같은 계약**(명령의 완료 · 실패 · 상태 전이 · 실패 코드)을 지킵니다.
 두 플랫폼 앱이 같은 코드 이름으로 분기하고 같은 상태 순서를 봅니다.
@@ -53,7 +55,7 @@ Android 판(`kr.co.nucode:ble-core`)과 **같은 계약**(명령의 완료 · �
 
 ### 하지 않는 것
 
-- **peripheral(서버) 역할과 광고 송출.** central 전용입니다.
+- **peripheral(서버) 역할과 광고 송출은 이 product 에 없습니다.** add-on product `NucodeBlePeripheral` 이 맡습니다([폰을 peripheral 로 쓰기](recipes/peripheral.md)).
 - **앱 수준 프로토콜 · 파싱 · 암호화.** 바이트를 주고받을 뿐입니다.
 - **권한 설명 문구와 권한 안내 화면.** 앱이 Info.plist 에 선언하고 안내합니다.
 - **라이브러리 자체 재연결 시간표(백오프 · 재시도 횟수).** OS 대기 연결(`autoReconnect: true`)이나 앱이 맡습니다.

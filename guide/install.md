@@ -3,7 +3,7 @@
 ## 2.1 Swift Package 추가
 
 **Xcode 앱 프로젝트:** File › Add Package Dependencies… 에서 아래 URL 을 넣고, Dependency Rule 은 `Up to Next Minor Version` 에 `0.7.0` 을 줍니다.
-product `NucodeBleCore` 를 앱 target 에 추가합니다.
+product `NucodeBleCore` 를 앱 target 에 추가합니다. 폰을 peripheral 로 쓰려면 `NucodeBlePeripheral` 도 추가합니다([폰을 peripheral 로 쓰기](recipes/peripheral.md)).
 
 ```text
 https://github.com/Nucode01/nucode-ble-core-ios.git
@@ -32,6 +32,7 @@ targets: [
 |---|---|---|
 | `NSBluetoothAlwaysUsageDescription` | **항상** | 권한 팝업에 보일 문구. 예: "주변 기기와 연결하려고 블루투스를 사용합니다" |
 | `UIBackgroundModes` 에 `bluetooth-central` | 백그라운드에서 연결 유지 · 알림 수신, 상태 복원 | 배열 항목 `bluetooth-central` |
+| `UIBackgroundModes` 에 `bluetooth-peripheral` | `NucodeBlePeripheral` 의 서비스와 광고를 백그라운드에서도 유지 | 배열 항목 `bluetooth-peripheral` |
 
 ```xml
 <key>NSBluetoothAlwaysUsageDescription</key>
