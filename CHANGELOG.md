@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- add-on product `NucodeBlePeripheral`: 폰의 광고와 GATT 서버(peripheral 역할). `NucodeBleCore` 에 의존하고, `NucodeBleCore` 만 쓰는 앱에는 영향이 없다. 사용법과 제약은 [폰을 peripheral 로 쓰기](guide/recipes/peripheral.md)에 있다.
+  - 진입점 `BLEPeripheralFactory.make(options:)` → `BLEPeripheral`. `start()` 에서 `CBPeripheralManager` 를 만들어 권한 팝업 시점을 앱이 정한다.
+  - 광고: `startAdvertising(_:)` · `stopAdvertising()`, 상태 `advertisingStates`. 광고 키는 service UUID 와 `localName`(포그라운드 한정)뿐이다. 크기를 시작 전에 계산해 넘으면 `ADVERTISING_DATA_TOO_LARGE` 로 막는다.
+  - GATT 서버: `addService(_:)` · `removeService(_:)` · `removeAllServices()`, `LocalService` · `LocalCharacteristic`(`valueScope`, `onRead`, 0x2901 · 0x2904 descriptor). 읽기 · 쓰기 요청에 모듈이 자동으로 답한다.
+  - 값과 알림: `setValue(_:for:central:)` · `notify(_:for:central:)` → `NotifyResult`. 알림은 모듈 안 대기열로 하나씩 보내고, `maxNotifyLength` 를 넘으면 보내지 않는다.
+  - 관찰: `adapterStates`(peripheral manager 기준) · `services` · `centrals`(요청이나 구독을 보낸 central) · `events`(요청 · 구독 · 오류 응답 · 다시 등록 실패 기록).
+  - 블루투스가 다시 켜지면 등록한 서비스를 다시 올린다. 광고는 다시 시작하지 않는다. 상태 복원은 지원하지 않는다.
+  - 실패 코드 12개: `ADVERTISING_ALREADY_RUNNING` · `ADVERTISING_DATA_TOO_LARGE` · `ADVERTISING_START_FAILED` · `ADVERTISING_STOPPED_BY_ADAPTER` · `SERVICE_ADD_FAILED` · `DUPLICATE_LOCAL_ATTRIBUTE` · `UNSUPPORTED_DESCRIPTOR` · `LOCAL_ATTRIBUTE_NOT_FOUND` · `INVALID_VALUE_SCOPE` · `CENTRAL_NOT_CONNECTED` · `NOT_SUBSCRIBED` · `PERIPHERAL_CLOSED`. Android 판과 같은 코드다.
+
 ## 0.7.0 (2026-11-11)
 
 `ScanResult` 공개 생성자에 필수 인자가 생겨 minor 를 올렸다(Breaking).
