@@ -7,7 +7,7 @@ public final class RemoteRoleCentral: RoleCentral, @unchecked Sendable {
     /// 응답 기다림 상한(ms). 정본 §중계 메시지 기다림 상한 표
     public struct Limits: Sendable {
         public var prepare = 40_000
-        public var connect = 30_000
+        public var connect = 45_000
         /// scan 은 단계의 timeoutMs 에 더한다
         public var scanExtra = 5_000
         public var reply = 10_000

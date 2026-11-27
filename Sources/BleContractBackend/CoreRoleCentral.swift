@@ -6,8 +6,10 @@ import NucodeBleCore
 /// 실행 내내 클라이언트 하나를 쓴다(한 프로세스, 시나리오마다 연결 · 구독만 정리). 결과의 실패 코드는 core 실패 코드다.
 /// 받은 알림은 거르지 않고 모두 `notify <기호>` 로 남긴다(iOS 는 구독 중 read 응답도 알림 스트림에 올 수 있다)
 public final class CoreRoleCentral: RoleCentral, @unchecked Sendable {
-    /// connect 뒤 Ready 까지 기다리는 시간. 중계 connect 응답 상한(30초)보다 짧아야 응답이 먼저 간다
-    static let readyTimeout: Duration = .seconds(25)
+    /// connect 뒤 Ready 또는 Disconnected(Failed)까지 기다리는 시간. core 최악 38초보다 길고, 중계 connect 응답 상한(45초)보다 짧다
+    static let readyTimeout: Duration = .seconds(40)
+    /// 끊은 뒤 Disconnected 를 기다리는 시간. 중계 finish 응답 상한(10초)보다 짧다
+    static let disconnectTimeout: Duration = .seconds(8)
     static let adapterTimeout: Duration = .seconds(10)
 
     private let client: any BLEClient
@@ -171,8 +173,20 @@ public final class CoreRoleCentral: RoleCentral, @unchecked Sendable {
             defer { notifyTasks = [] }
             return (self.session, notifyTasks)
         }
-        await session?.disconnect()
         tasks.forEach { $0.cancel() }
+        guard let session else { return }
+        // 다음 시나리오가 앞 링크 위에서 시작하지 않게 Disconnected 를 본 뒤 돌아온다
+        let states = session.connectionStates
+        await session.disconnect()
+        let diag = diag
+        let settled = (try? await Self.within(Self.disconnectTimeout, "Disconnected") {
+            for await state in states {
+                if case .disconnected = state { return true }
+                diag("disconnect waiting \(state)")
+            }
+            return false
+        }) ?? false
+        diag(settled ? "disconnected" : "disconnect not settled within \(Self.disconnectTimeout)")
     }
 
     private func currentSession() throws -> any BLESession {
