@@ -223,6 +223,21 @@ final class GattServerTests: XCTestCase {
         XCTAssertEqual(runOnCore { h.manager.response(readBack)?.value }, Data("hi".utf8), "notify 는 값도 바꾼다")
     }
 
+    func testCloseWhileNotifyWaitsReturnsResultWithClosedForTheRest() async throws {
+        let h = try await ready()
+        runOnCore {
+            h.manager.subscribe(F.phone, F.tx)
+            h.manager.subscribe(F.tablet, F.tx)
+            h.manager.queueRoom = 1
+        }
+        let task = Task { [peripheral = h.peripheral, tx] in try await peripheral.notify(Data([1]), for: tx, central: nil) }
+        try await Task.sleep(for: .milliseconds(5))
+        h.peripheral.close()
+        let result = try await task.value
+        XCTAssertEqual(result.sentTo.map(\.rawValue), ["central-a"], "이미 보낸 central 은 남긴다")
+        XCTAssertEqual(result.failed.mapValues(\.code.value), [CentralID(rawValue: "central-b"): "PERIPHERAL_CLOSED"])
+    }
+
     func testCentralUnsubscribedBeforeItsTurnIsLeftOut() async throws {
         let h = try await ready()
         runOnCore {

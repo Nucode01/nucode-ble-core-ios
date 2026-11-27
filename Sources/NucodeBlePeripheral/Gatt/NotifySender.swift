@@ -63,14 +63,11 @@ package final class NotifySender {
         failAll(BLEFailure(code: .adapterUnavailable, message: "알림을 기다리는 중에 블루투스가 꺼졌다"))
     }
 
+    /// 기다리던 알림은 던지지 않고 결과로 끝낸다: 보낸 central 은 `sentTo`, 남은 central 은 `PERIPHERAL_CLOSED`(어댑터 꺼짐과 같은 모양, Android abort 와 같다)
     package func close() {
         guard !isClosed else { return }
         isClosed = true
-        timer?.cancel()
-        timer = nil
-        let pending = jobs
-        jobs.removeAll()
-        for job in pending { job.waiter.resolve(.failure(BLEError(failure: AdvertisingCore.closedFailure))) }
+        failAll(AdvertisingCore.closedFailure)
         manager = nil
     }
 
