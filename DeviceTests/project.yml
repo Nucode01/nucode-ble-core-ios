@@ -55,7 +55,7 @@ targets:
     sources:
       # 측정 프로브는 자기 시험 대상(ScanIntervalProbeTests)에만 넣어 계약 실행에 끼지 않게 한다
       - path: Tests
-        excludes: [ScanIntervalProbe.swift, RelayProbe.swift, PeripheralRoleTargetTests.swift, PeripheralRoleCounterpartTests.swift]
+        excludes: [ScanIntervalProbe.swift, RelayProbe.swift, PeripheralRoleTargetTests.swift, PeripheralRoleCounterpartTests.swift, RequestErrorsProbe.swift, AdapterToggleProbe.swift]
       # run-device.sh 가 계약 폴더를 복사해 둔다(깨끗한 checkout 에서는 .gitkeep 만 있는 빈 폴더). 기기는 Mac 경로를 못 읽으므로 시험 번들 리소스로 넣는다
       - path: Contract
         type: folder
@@ -115,6 +115,30 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: kr.co.nucode.probe.PeripheralRoleCounterpartTests
+  # 측정 프로브 peripheral.request-errors: CoreBluetooth central 로 규칙에 어긋난 요청. 실행: xcodebuild test -scheme RequestErrorsProbe
+  RequestErrorsProbeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/RequestErrorsProbe.swift]
+    dependencies:
+      - target: ContractHost
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: kr.co.nucode.probe.RequestErrorsProbeTests
+  # 측정 프로브 peripheral.adapter-toggle: 사람이 블루투스를 끄고 켜는 동안 광고 · 서비스 관찰. 실행: xcodebuild test -scheme AdapterToggleProbe
+  AdapterToggleProbeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/AdapterToggleProbe.swift]
+    dependencies:
+      - target: ContractHost
+      - package: NucodeBleCore
+        product: NucodeBleCore
+      - package: NucodeBleCore
+        product: NucodeBlePeripheral
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: kr.co.nucode.probe.AdapterToggleProbeTests
   # 전제 확인 P1(CANDIDATE-37): iPhone → Mac TCP 줄 왕복. 실행: xcodebuild test -scheme RelayProbe, TEST_RUNNER_BLE_RELAY=<IP>:<포트>
   RelayProbeTests:
     type: bundle.unit-test
@@ -161,3 +185,17 @@ schemes:
         PeripheralRoleCounterpartTests: [test]
     test:
       targets: [PeripheralRoleCounterpartTests]
+  RequestErrorsProbe:
+    build:
+      targets:
+        ContractHost: all
+        RequestErrorsProbeTests: [test]
+    test:
+      targets: [RequestErrorsProbeTests]
+  AdapterToggleProbe:
+    build:
+      targets:
+        ContractHost: all
+        AdapterToggleProbeTests: [test]
+    test:
+      targets: [AdapterToggleProbeTests]
