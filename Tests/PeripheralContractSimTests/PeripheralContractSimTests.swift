@@ -37,10 +37,14 @@ enum RoleSim {
     static let selectedIds: [String] = onlyList.map { $0.filter(targetIds.contains) } ?? targetIds
 
     static func run(id: String) async throws -> RoleReport {
+        let manager = await SimPeripheralManager()
+        return try await run(id: id, manager: manager, central: SimCentral(manager: manager, clock: .scaled(scale)))
+    }
+
+    static func run(id: String, manager: SimPeripheralManager, central: some RoleCentral) async throws -> RoleReport {
         let scenario = try dir.loadRoleScenario(id: id)
         let contractClock = ContractClock.scaled(scale)
         let moduleClock = ScaledClock(scale: scale)
-        let manager = await SimPeripheralManager()
         let target = PeripheralRoleBackend(clock: contractClock) {
             DefaultBLEPeripheral(
                 environment: BLEEnvironment(hasBluetoothUsageDescription: true),
@@ -48,7 +52,6 @@ enum RoleSim {
                 authorization: .allowedAlways
             ) { manager }
         }
-        let central = SimCentral(manager: manager, clock: contractClock)
         return await RoleEngine(clock: contractClock).run(scenario, target: target, central: central)
     }
 }
@@ -67,5 +70,47 @@ struct PeripheralContractSimTests {
         let lines = report.lines(platform: "ios")
         print(lines.joined(separator: "\n"))
         #expect(report.verdict == .pass, "\(lines.joined(separator: "\n"))")
+    }
+}
+
+/// device 실행의 중계 경로를 sim 으로 끝까지 잇는다: 엔진 → 원격 central → 로컬 중계 → 상대 agent 줄 루프 → 가짜 central.
+/// 실제 실행처럼 접속 하나로 모든 대상 시나리오를 차례로 돈다(`seq` 는 실행 전체에서 이어진다)
+@Suite(.enabled(if: !RoleSim.isAbsent, "계약 폴더 없음"))
+struct PeripheralContractRelayTests {
+    final class ManagerBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: SimPeripheralManager?
+        var manager: SimPeripheralManager? {
+            get { lock.withLock { value } }
+            set { lock.withLock { value = newValue } }
+        }
+    }
+
+    @Test func scenariosOverOneRelayLink() async throws {
+        let relay = try LoopbackRelay()
+        let port = try await relay.start()
+        defer { relay.stop() }
+        let clock = ContractClock.scaled(RoleSim.scale)
+        let box = ManagerBox()
+        let agent = RoleCounterpart(link: RelayLink(host: "127.0.0.1", port: port), platform: "android") {
+            SimCentral(manager: box.manager!, clock: clock)
+        }
+        let agentRun = Task { try await agent.run() }
+        let remote = RemoteRoleCentral(link: RelayLink(host: "127.0.0.1", port: port), clock: clock)
+        try await remote.connect()
+
+        for id in RoleSim.selectedIds {
+            let manager = await SimPeripheralManager()
+            box.manager = manager
+            let report = try await RoleSim.run(id: id, manager: manager, central: remote)
+            let lines = report.lines(platform: "ios")
+            #expect(report.verdict == .pass, "\(lines.joined(separator: "\n"))")
+        }
+        remote.close()
+        try await agentRun.value
+        let relayed = relay.lines
+        #expect(!relayed.contains { $0.hasPrefix("stop bad") }, "\(relayed.filter { $0.hasPrefix("stop") })")
+        #expect(relayed.filter { $0.hasPrefix("target {\"op\":\"prepare\"") }.count == RoleSim.selectedIds.count)
+        #expect(relayed.contains { $0.hasPrefix("counterpart {\"ev\":\"notify\"") })
     }
 }
