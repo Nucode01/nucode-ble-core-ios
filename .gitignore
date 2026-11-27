@@ -6,6 +6,8 @@ xcuserdata/
 .DS_Store
 DeviceTests/Contract/*
 !DeviceTests/Contract/.gitkeep
+DeviceTests/RoleContract/*
+!DeviceTests/RoleContract/.gitkeep
 DeviceTests/build/
 
 # jay-flow 작업 계획

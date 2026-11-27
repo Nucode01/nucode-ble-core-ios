@@ -61,6 +61,20 @@ BLE_SIM_ONLY=<id>,<id> swift test --filter PeripheralContractSimTests
 
 읽기 규칙 사례(`contract/peripheral-role/format-tests/load-cases.json`)는 `swift test --filter PeripheralRoleFormatTests` 가 봅니다.
 
+## peripheral 역할 device 러너
+
+두 폰으로 `contract/peripheral-role/` 의 `runsOn: device` 시나리오를 돌립니다. 한 폰은 시험 대상 peripheral, 다른 폰은 상대 central 입니다.
+두 폰은 Mac 의 중계(TCP, JSON 한 줄이 메시지 하나)에 접속합니다. 중계와 두 방향 실행은 저장소 바깥 실행 스크립트가 조율하고, 이 저장소는 iPhone 쪽 진입점을 둡니다.
+
+```sh
+lab/run-peripheral-role.sh target      <contract 폴더> <주소:포트>   # 시험 대상. CONTRACT|ios|… 줄 출력
+lab/run-peripheral-role.sh counterpart <contract 폴더> <주소:포트>   # 상대 agent. 중계가 끊길 때까지 실행
+```
+
+- iPhone 은 Mac 의 USB 링크 로컬 주소(`169.254.x.x`)나 같은 Wi-Fi 의 Mac 주소로 접속합니다. 호스트 앱의 로컬 네트워크 권한(설정 > 개인정보 보호 및 보안 > 로컬 네트워크)을 한 번 켜 두어야 합니다.
+- 종료 코드: 0 PASS, 1 FAIL 이 있음, 2 준비 문제. 원본 출력은 `DeviceTests/build/peripheral-role-<역할>.log` 입니다.
+- 중계 메시지 읽기 규칙 사례(`format-tests/relay-cases.json`)는 `swift test --filter RelayCaseTests` 가 봅니다. 원격 central · 상대 agent 줄 루프를 sim 시나리오로 끝까지 잇는 시험은 `swift test --filter PeripheralContractRelayTests` 입니다.
+
 ## device 러너
 
 `DeviceTests/` 는 XCTest 호스트 앱(xcodegen, 서명 팀 `MC4R3V2C33`)입니다. `runsOn: device` 시나리오를 실기기(iPhone XR)에서 돌립니다.

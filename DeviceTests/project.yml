@@ -27,6 +27,16 @@ targets:
       - target: BleContract
       - package: NucodeBleCore
         product: NucodeBleCore
+  BlePeripheralContractBackend:
+    type: library.static
+    platform: iOS
+    sources: [../Sources/BlePeripheralContractBackend]
+    dependencies:
+      - target: BleContract
+      - package: NucodeBleCore
+        product: NucodeBleCore
+      - package: NucodeBleCore
+        product: NucodeBlePeripheral
   ContractHost:
     type: application
     platform: iOS
@@ -45,7 +55,7 @@ targets:
     sources:
       # 측정 프로브는 자기 시험 대상(ScanIntervalProbeTests)에만 넣어 계약 실행에 끼지 않게 한다
       - path: Tests
-        excludes: [ScanIntervalProbe.swift, RelayProbe.swift]
+        excludes: [ScanIntervalProbe.swift, RelayProbe.swift, PeripheralRoleTargetTests.swift, PeripheralRoleCounterpartTests.swift]
       # run-device.sh 가 계약 폴더를 복사해 둔다(깨끗한 checkout 에서는 .gitkeep 만 있는 빈 폴더). 기기는 Mac 경로를 못 읽으므로 시험 번들 리소스로 넣는다
       - path: Contract
         type: folder
@@ -71,6 +81,40 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: kr.co.nucode.probe.ScanIntervalProbeTests
+  # peripheral 역할 device 실행(lab/peripheral-role.md). 실행: ../lab/run-peripheral-role.sh <target|counterpart> <contract 폴더> <주소:포트>
+  PeripheralRoleTargetTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests/PeripheralRoleTargetTests.swift
+      # run-peripheral-role.sh 가 peripheral-role/ 과 실패 코드 파일을 복사해 둔다(깨끗한 checkout 에서는 .gitkeep 만 있다)
+      - path: RoleContract
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: ContractHost
+      - target: BleContract
+      - target: BlePeripheralContractBackend
+      - package: NucodeBleCore
+        product: NucodeBleCore
+      - package: NucodeBleCore
+        product: NucodeBlePeripheral
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: kr.co.nucode.probe.PeripheralRoleTargetTests
+  PeripheralRoleCounterpartTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/PeripheralRoleCounterpartTests.swift]
+    dependencies:
+      - target: ContractHost
+      - target: BleContract
+      - target: BleContractBackend
+      - package: NucodeBleCore
+        product: NucodeBleCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: kr.co.nucode.probe.PeripheralRoleCounterpartTests
   # 전제 확인 P1(CANDIDATE-37): iPhone → Mac TCP 줄 왕복. 실행: xcodebuild test -scheme RelayProbe, TEST_RUNNER_BLE_RELAY=<IP>:<포트>
   RelayProbeTests:
     type: bundle.unit-test
@@ -103,3 +147,17 @@ schemes:
         RelayProbeTests: [test]
     test:
       targets: [RelayProbeTests]
+  PeripheralRoleTarget:
+    build:
+      targets:
+        ContractHost: all
+        PeripheralRoleTargetTests: [test]
+    test:
+      targets: [PeripheralRoleTargetTests]
+  PeripheralRoleCounterpart:
+    build:
+      targets:
+        ContractHost: all
+        PeripheralRoleCounterpartTests: [test]
+    test:
+      targets: [PeripheralRoleCounterpartTests]
