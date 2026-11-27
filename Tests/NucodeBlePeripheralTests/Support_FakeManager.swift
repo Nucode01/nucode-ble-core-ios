@@ -169,14 +169,15 @@ final class PeripheralHarness {
         state: CentralPortState = .poweredOn,
         usageDescription: Bool = true,
         authorization: PortAuthorization = .allowedAlways,
-        options: BLEPeripheralOptions = BLEPeripheralOptions()
+        options: BLEPeripheralOptions = BLEPeripheralOptions(),
+        clock: any BLEClock = PeripheralHarness.clock
     ) {
         let manager = FakePeripheralManager(state: state)
         self.manager = manager
         peripheral = DefaultBLEPeripheral(
             options: options,
             environment: BLEEnvironment(hasBluetoothUsageDescription: usageDescription),
-            clock: Self.clock,
+            clock: clock,
             authorization: authorization
         ) { manager }
     }
@@ -187,4 +188,17 @@ final class PeripheralHarness {
 /// `BLEError` 의 코드. 다른 오류면 nil
 func failureCode(_ error: any Error) -> String? {
     (error as? BLEError)?.failure.code.value
+}
+
+/// 취소돼도 끝까지 잠자는 시계: 취소 직전에 이미 깨어난 기한 Task 를 재현한다. 배율 0.01
+struct UncancellableClock: BLEClock {
+    private let base = ScaledClock(scale: 0.01)
+    func nowMilliseconds() -> Int { base.nowMilliseconds() }
+    func nowNanoseconds() -> Int64 { base.nowNanoseconds() }
+    func sleep(milliseconds: Int) async throws {
+        let nanoseconds = UInt64(milliseconds) * 10_000
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global().asyncAfter(deadline: .now() + .nanoseconds(Int(nanoseconds))) { done.resume() }
+        }
+    }
 }

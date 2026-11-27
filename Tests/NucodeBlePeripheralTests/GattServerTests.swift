@@ -223,6 +223,29 @@ final class GattServerTests: XCTestCase {
         XCTAssertEqual(runOnCore { h.manager.response(readBack)?.value }, Data("hi".utf8), "notify 는 값도 바꾼다")
     }
 
+    func testCancelledTimeoutDoesNotFailTheNextWait() async throws {
+        // 기한 20000ms 는 200ms. 첫 기한(0ms 에 걺)은 취소돼도 200ms 에 깨어나고, 새 기한(150ms 에 걺)은 350ms 다
+        let h = await PeripheralHarness(options: BLEPeripheralOptions(operationTimeoutMilliseconds: 20_000), clock: UncancellableClock())
+        h.peripheral.start()
+        try await h.peripheral.addService(service())
+        runOnCore {
+            h.manager.subscribe(F.phone, F.tx)
+            h.manager.queueRoom = 0
+        }
+        let first = Task { [peripheral = h.peripheral, tx] in try await peripheral.notify(Data([1]), for: tx, central: nil) }
+        try await Task.sleep(for: .milliseconds(10))
+        let second = Task { [peripheral = h.peripheral, tx] in try await peripheral.notify(Data([2]), for: tx, central: nil) }
+        try await Task.sleep(for: .milliseconds(140))
+        // 첫 알림만 보낼 자리: 두 번째는 다시 기다리며 새 기한을 건다
+        runOnCore { h.manager.drainQueue(room: 1) }
+        _ = try await first.value
+        // 첫 기한이 깨어난 뒤, 새 기한 전에 자리를 준다
+        try await Task.sleep(for: .milliseconds(110))
+        runOnCore { h.manager.drainQueue() }
+        let result = try await second.value
+        XCTAssertEqual(result.sentTo.map(\.rawValue), ["central-a"], "취소된 앞 기한이 새 기다림을 시간 초과로 끝내면 안 된다: \(result.failed)")
+    }
+
     func testNotifyTooLongForOneCentralSendsNothingAndKeepsValue() async throws {
         let h = try await ready()
         runOnCore {

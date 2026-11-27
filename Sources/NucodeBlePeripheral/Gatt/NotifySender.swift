@@ -23,6 +23,8 @@ package final class NotifySender {
     private var jobs: [Job] = []
     /// 맨 앞 작업이 준비 알림을 기다린다
     private var timer: Task<Void, Never>?
+    /// 기한 하나마다 는다. 취소 전에 이미 깨어난 기한이 새 기한을 덮지 않게 대조한다(GattServerController.pump 와 같다)
+    private var attempt = 0
     private var isClosed = false
 
     package init(clock: any BLEClock, timeoutMilliseconds: Int, registry: CentralRegistry) {
@@ -101,9 +103,11 @@ package final class NotifySender {
 
     private func armTimeout() {
         let milliseconds = timeoutMilliseconds
+        attempt += 1
+        let mine = attempt
         timer = Task { @BLECoreActor [weak self, clock] in
             do { try await clock.sleep(milliseconds: milliseconds) } catch { return }
-            guard let self, !self.jobs.isEmpty else { return }
+            guard let self, self.attempt == mine, self.timer != nil, !self.jobs.isEmpty else { return }
             self.timer = nil
             let central = self.jobs[0].targets[self.jobs[0].index]
             self.jobs[0].failed[central] = BLEFailure(code: .operationTimeout, message: "알림 대기열이 기한 안에 비지 않았다")
