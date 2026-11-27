@@ -55,7 +55,7 @@ targets:
     sources:
       # 측정 프로브는 자기 시험 대상(ScanIntervalProbeTests)에만 넣어 계약 실행에 끼지 않게 한다
       - path: Tests
-        excludes: [ScanIntervalProbe.swift, RelayProbe.swift, PeripheralRoleTargetTests.swift, PeripheralRoleCounterpartTests.swift, RequestErrorsProbe.swift, AdapterToggleProbe.swift]
+        excludes: [ScanIntervalProbe.swift, RelayProbe.swift, PeripheralRoleTargetTests.swift, PeripheralRoleCounterpartTests.swift, RequestErrorsProbe.swift, AdapterToggleProbe.swift, PeripheralProbes.swift]
       # run-device.sh 가 계약 폴더를 복사해 둔다(깨끗한 checkout 에서는 .gitkeep 만 있는 빈 폴더). 기기는 Mac 경로를 못 읽으므로 시험 번들 리소스로 넣는다
       - path: Contract
         type: folder
@@ -139,6 +139,20 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: kr.co.nucode.probe.AdapterToggleProbeTests
+  # 측정 프로브 peripheral 기기 확인(512 초과 쓰기 대상 · 여러 central 대상 · central). 실행: xcodebuild test -scheme PeripheralProbes -only-testing:PeripheralProbesTests/PeripheralProbes/<시험>
+  PeripheralProbesTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/PeripheralProbes.swift]
+    dependencies:
+      - target: ContractHost
+      - package: NucodeBleCore
+        product: NucodeBleCore
+      - package: NucodeBleCore
+        product: NucodeBlePeripheral
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: kr.co.nucode.probe.PeripheralProbesTests
   # 전제 확인 P1(CANDIDATE-37): iPhone → Mac TCP 줄 왕복. 실행: xcodebuild test -scheme RelayProbe, TEST_RUNNER_BLE_RELAY=<IP>:<포트>
   RelayProbeTests:
     type: bundle.unit-test
@@ -199,3 +213,10 @@ schemes:
         AdapterToggleProbeTests: [test]
     test:
       targets: [AdapterToggleProbeTests]
+  PeripheralProbes:
+    build:
+      targets:
+        ContractHost: all
+        PeripheralProbesTests: [test]
+    test:
+      targets: [PeripheralProbesTests]
