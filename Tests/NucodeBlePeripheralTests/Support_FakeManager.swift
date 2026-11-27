@@ -8,6 +8,7 @@ import NucodeBleCore
 /// - 시작 알림은 호출 뒤 다른 차례에 온다. `holdStart` 면 시험이 `deliverStart` 로 보낸다.
 /// - 블루투스가 꺼지면 광고가 멈추고 OS 가 서비스를 지운다.
 /// - `poweredOn` 전 `add` 는 켜진 뒤에도 완료가 오지 않는다(기기 확인 4). 등록 완료는 다른 차례에 온다(`holdAdd` 면 시험이 보낸다).
+/// - 완료를 기다리는 중에 `remove`·`removeAllServices`·꺼짐이 오면 그 등록의 완료는 모듈에 오지 않는다(드라이버와 같다).
 /// - `updateValue` 는 `queueRoom` 만큼 받고 그 뒤는 false. `drainQueue` 가 비우고 준비 알림을 보낸다.
 @BLECoreActor
 final class FakePeripheralManager: PeripheralManagerPort {
@@ -28,6 +29,8 @@ final class FakePeripheralManager: PeripheralManagerPort {
     private(set) var forgotten: [CentralID] = []
     var queueRoom = Int.max
     private var nextToken = 0
+    /// 완료를 기다리는 등록
+    private(set) var pending: Set<BLEUUID> = []
 
     init(state: CentralPortState = .poweredOn) {
         self.state = state
@@ -52,13 +55,22 @@ final class FakePeripheralManager: PeripheralManagerPort {
 
     func add(_ service: LocalService) {
         guard state == .poweredOn else { return }
+        pending.insert(service.uuid)
         if holdAdd { return }
         let error = addError
         later { $0.deliverAdd(service, error: error) }
     }
 
-    func remove(serviceUUID: BLEUUID) { added.removeAll { $0.uuid == serviceUUID } }
-    func removeAllServices() { added.removeAll() }
+    /// 드라이버처럼 완료를 기다리던 등록도 버린다. 그 등록의 완료는 모듈에 오지 않는다
+    func remove(serviceUUID: BLEUUID) {
+        added.removeAll { $0.uuid == serviceUUID }
+        pending.remove(serviceUUID)
+    }
+
+    func removeAllServices() {
+        added.removeAll()
+        pending.removeAll()
+    }
 
     func respond(to token: Int, status: Int, value: Data?) { responses.append((token, status, value)) }
 
@@ -74,7 +86,9 @@ final class FakePeripheralManager: PeripheralManagerPort {
 
     // MARK: 시험 조작
 
+    /// 지운 등록의 완료는 드라이버처럼 넘기지 않는다
     func deliverAdd(_ service: LocalService, error: PortError?) {
+        guard pending.remove(service.uuid) != nil else { return }
         if error == nil { added.append(service) }
         delegate?.peripheralManager(self, didAdd: service.uuid, error: error)
     }
@@ -129,6 +143,7 @@ final class FakePeripheralManager: PeripheralManagerPort {
         if new != .poweredOn {
             isAdvertising = false
             added.removeAll()
+            pending.removeAll()
         }
         delegate?.peripheralManagerDidUpdateState(self)
     }
@@ -153,11 +168,13 @@ final class PeripheralHarness {
     init(
         state: CentralPortState = .poweredOn,
         usageDescription: Bool = true,
-        authorization: PortAuthorization = .allowedAlways
+        authorization: PortAuthorization = .allowedAlways,
+        options: BLEPeripheralOptions = BLEPeripheralOptions()
     ) {
         let manager = FakePeripheralManager(state: state)
         self.manager = manager
         peripheral = DefaultBLEPeripheral(
+            options: options,
             environment: BLEEnvironment(hasBluetoothUsageDescription: usageDescription),
             clock: Self.clock,
             authorization: authorization

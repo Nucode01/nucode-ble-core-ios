@@ -21,8 +21,6 @@ package final class GattServerController {
     private struct Registration {
         let service: LocalService
         let waiter: Waiter<Void>?
-        /// 기다리는 중에 지웠다. 등록이 끝나면 성공으로 돌려주고 바로 지운다(Android 는 remove 가 등록 완료를 기다린다)
-        var removeWhenAdded = false
         /// close 가 끝낸 등록
         var closed: BLEFailure?
     }
@@ -77,7 +75,11 @@ package final class GattServerController {
             registration.waiter?.resolve(.success(()))
         }
         queue.removeAll { $0.service.uuid == serviceUUID }
-        if inFlight?.service.uuid == serviceUUID { inFlight?.removeWhenAdded = true }
+        if inFlight?.service.uuid == serviceUUID {
+            // 드라이버는 지운 등록의 완료를 넘기지 않는다(늦게 온 완료는 OS 에서 지운다). 기다리지 않고 여기서 끝낸다
+            manager?.remove(serviceUUID: serviceUUID)
+            abandonInFlight()
+        }
         guard let service = table.remove(serviceUUID: serviceUUID) else { return }
         manager?.remove(serviceUUID: serviceUUID)
         let refs = Self.refs(of: service)
@@ -91,11 +93,13 @@ package final class GattServerController {
         let outcome: Result<Void, any Error> = closing ? .failure(BLEError(failure: AdvertisingCore.closedFailure)) : .success(())
         for registration in queue { registration.waiter?.resolve(outcome) }
         queue.removeAll()
-        if closing { inFlight?.closed = AdvertisingCore.closedFailure } else { inFlight?.removeWhenAdded = true }
+        if closing { inFlight?.closed = AdvertisingCore.closedFailure }
         let hadServices = !table.services.isEmpty
         table.removeAll()
         values.removeAll()
         manager?.removeAllServices()
+        // 드라이버는 지운 등록의 완료를 넘기지 않는다. 기다리지 않고 여기서 끝낸다(close 는 기다리던 등록을 직접 끝낸다)
+        if !closing { abandonInFlight() }
         manager?.forget(registry.removeAll())
         if hadServices { services.send([]) }
     }
@@ -266,9 +270,6 @@ package final class GattServerController {
         let uuid = registration.service.uuid
         if let closed = registration.closed {
             registration.waiter?.resolve(.failure(BLEError(failure: closed)))
-        } else if registration.removeWhenAdded {
-            if failure == nil { manager?.remove(serviceUUID: uuid) }
-            registration.waiter?.resolve(failure.map { .failure(BLEError(failure: $0)) } ?? .success(()))
         } else if let waiter = registration.waiter {
             if let failure {
                 waiter.resolve(.failure(BLEError(failure: failure)))
@@ -290,6 +291,16 @@ package final class GattServerController {
             }
             events.emit(.serviceRestoreFailed(serviceUUID: uuid, failure: failure))
         }
+        pump()
+    }
+
+    /// 앱이 지운 등록: 올렸다 바로 지운 것과 같게 성공으로 끝내고 다음 차례로 넘어간다(Android remove 결과와 같다)
+    private func abandonInFlight() {
+        guard let registration = inFlight else { return }
+        inFlight = nil
+        timer?.cancel()
+        timer = nil
+        registration.waiter?.resolve(.success(()))
         pump()
     }
 

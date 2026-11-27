@@ -167,11 +167,26 @@ final class GattServerTests: XCTestCase {
         let task = Task { [peripheral = h.peripheral] in try await peripheral.addService(F.service()) }
         for _ in 0..<100 where !runOnCore({ h.runtime.gatt.validate(F.service()) != nil }) { try await Task.sleep(for: .milliseconds(2)) }
         await h.peripheral.removeService(F.serviceUUID)
+        // 드라이버는 지운 등록의 늦은 완료를 넘기지 않는다. 기한(OPERATION_TIMEOUT)을 기다리지 않고 성공해야 한다
         runOnCore { h.manager.deliverAdd(F.service(), error: nil) }
         try await task.value
         XCTAssertEqual(services(h), [])
         let added = await h.manager.added.count
-        XCTAssertEqual(added, 0, "등록이 끝나자 바로 지운다")
+        XCTAssertEqual(added, 0, "지운 등록은 올라가지 않는다")
+    }
+
+    func testRemoveAllWhilePendingAddLetsAddSucceedAndNextAddProceeds() async throws {
+        let h = await PeripheralHarness()
+        h.peripheral.start()
+        runOnCore { h.manager.holdAdd = true }
+        let task = Task { [peripheral = h.peripheral] in try await peripheral.addService(F.service()) }
+        for _ in 0..<100 where !runOnCore({ h.runtime.gatt.validate(F.service()) != nil }) { try await Task.sleep(for: .milliseconds(2)) }
+        await h.peripheral.removeAllServices()
+        try await task.value
+        // 뒤의 등록이 막히지 않는다: 앞 등록의 완료를 기다리지 않고 바로 다음 차례로 넘어간다
+        runOnCore { h.manager.holdAdd = false }
+        try await h.peripheral.addService(F.service())
+        XCTAssertEqual(services(h), [F.serviceUUID])
     }
 
     // MARK: 알림
@@ -258,6 +273,25 @@ final class GattServerTests: XCTestCase {
         for _ in 0..<100 where await h.manager.added.isEmpty { try await Task.sleep(for: .milliseconds(2)) }
         let added = await h.manager.added.map(\.uuid)
         XCTAssertEqual(added, [serviceUUID])
+    }
+
+    func testRemoveDuringReAddDoesNotWaitForTimeout() async throws {
+        // 기한을 길게(배율 0.01 로 600ms) 두어, 기한까지 기다리면 아래 시간 검사가 드러낸다
+        let h = await PeripheralHarness(options: BLEPeripheralOptions(operationTimeoutMilliseconds: 60_000))
+        h.peripheral.start()
+        try await h.peripheral.addService(service())
+        runOnCore {
+            h.manager.setState(.poweredOff)
+            h.manager.holdAdd = true
+            h.manager.setState(.poweredOn)
+        }
+        for _ in 0..<100 where await h.manager.pending.isEmpty { try await Task.sleep(for: .milliseconds(2)) }
+        await h.peripheral.removeService(serviceUUID)
+        runOnCore { h.manager.holdAdd = false }
+        let started = ContinuousClock.now
+        try await h.peripheral.addService(service())
+        XCTAssertLessThan(ContinuousClock.now - started, .milliseconds(300), "지운 다시 올리기의 완료를 기다리지 않고 다음 등록으로 넘어간다")
+        XCTAssertEqual(services(h), [serviceUUID])
     }
 
     func testRemoveServiceForgetsSubscriptionsAndCloseClearsServices() async throws {
