@@ -35,6 +35,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: kr.co.nucode.probe.BleProbe
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "BLE 코어 계약 시험이 시험 기기와 통신합니다."
+        # 두 폰 계약 실행에서 Mac 중계에 접속한다(RelayProbe)
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "BLE 코어 계약 시험이 Mac 중계와 통신합니다."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
   ContractDeviceTests:
@@ -43,7 +45,7 @@ targets:
     sources:
       # 측정 프로브는 자기 시험 대상(ScanIntervalProbeTests)에만 넣어 계약 실행에 끼지 않게 한다
       - path: Tests
-        excludes: [ScanIntervalProbe.swift]
+        excludes: [ScanIntervalProbe.swift, RelayProbe.swift]
       # run-device.sh 가 계약 폴더를 복사해 둔다(깨끗한 checkout 에서는 .gitkeep 만 있는 빈 폴더). 기기는 Mac 경로를 못 읽으므로 시험 번들 리소스로 넣는다
       - path: Contract
         type: folder
@@ -69,6 +71,16 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: kr.co.nucode.probe.ScanIntervalProbeTests
+  # 전제 확인 P1(CANDIDATE-37): iPhone → Mac TCP 줄 왕복. 실행: xcodebuild test -scheme RelayProbe, TEST_RUNNER_BLE_RELAY=<IP>:<포트>
+  RelayProbeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/RelayProbe.swift]
+    dependencies:
+      - target: ContractHost
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: kr.co.nucode.probe.RelayProbeTests
 schemes:
   ContractDeviceTests:
     build:
@@ -84,3 +96,10 @@ schemes:
         ScanIntervalProbeTests: [test]
     test:
       targets: [ScanIntervalProbeTests]
+  RelayProbe:
+    build:
+      targets:
+        ContractHost: all
+        RelayProbeTests: [test]
+    test:
+      targets: [RelayProbeTests]
