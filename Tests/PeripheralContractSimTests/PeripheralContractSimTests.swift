@@ -74,7 +74,8 @@ struct PeripheralContractSimTests {
 }
 
 /// device 실행의 중계 경로를 sim 으로 끝까지 잇는다: 엔진 → 원격 central → 로컬 중계 → 상대 agent 줄 루프 → 가짜 central.
-/// 실제 실행처럼 접속 하나로 모든 대상 시나리오를 차례로 돈다(`seq` 는 실행 전체에서 이어진다)
+/// 실제 실행처럼 접속 하나로 모든 대상 시나리오를 차례로 돈다(`seq` 는 실행 전체에서 이어진다).
+/// `BLE_RELAY_PORT` 가 있으면 내장 중계 대신 그 포트(127.0.0.1)의 바깥 중계(`lab/peripheral_relay.py serve`)를 쓴다
 @Suite(.enabled(if: !RoleSim.isAbsent, "계약 폴더 없음"))
 struct PeripheralContractRelayTests {
     final class ManagerBox: @unchecked Sendable {
@@ -87,8 +88,10 @@ struct PeripheralContractRelayTests {
     }
 
     @Test func scenariosOverOneRelayLink() async throws {
+        let external = ProcessInfo.processInfo.environment["BLE_RELAY_PORT"].flatMap(UInt16.init)
         let relay = try LoopbackRelay()
-        let port = try await relay.start()
+        let port: UInt16
+        if let external { port = external } else { port = try await relay.start() }
         defer { relay.stop() }
         let clock = ContractClock.scaled(RoleSim.scale)
         let box = ManagerBox()
@@ -96,6 +99,8 @@ struct PeripheralContractRelayTests {
             SimCentral(manager: box.manager!, clock: clock)
         }
         let agentRun = Task { try await agent.run() }
+        // 바깥 중계는 짝이 생기기 전 줄을 쌓지 않으므로 상대 hello 가 먼저 닿게 한다
+        if external != nil { try await Task.sleep(for: .milliseconds(500)) }
         let remote = RemoteRoleCentral(link: RelayLink(host: "127.0.0.1", port: port), clock: clock)
         try await remote.connect()
 
@@ -108,6 +113,7 @@ struct PeripheralContractRelayTests {
         }
         remote.close()
         try await agentRun.value
+        guard external == nil else { return }
         let relayed = relay.lines
         #expect(!relayed.contains { $0.hasPrefix("stop bad") }, "\(relayed.filter { $0.hasPrefix("stop") })")
         #expect(relayed.filter { $0.hasPrefix("target {\"op\":\"prepare\"") }.count == RoleSim.selectedIds.count)
