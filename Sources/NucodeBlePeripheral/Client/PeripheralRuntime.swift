@@ -126,25 +126,10 @@ package final class PeripheralRuntime: PeripheralManagerPortDelegate {
     /// 검사(A4 길이 포함)를 모두 지난 뒤에만 값을 바꾸고 대기열에 넣는다. 대기는 마지막 줄 하나다
     package func notify(_ value: Data, for ref: LocalCharacteristicRef, central: CentralID?) async throws -> NotifyResult {
         guard !isClosed else { throw Self.closedError }
-        if let failure = gatt.checkTarget(ref, value: value, central: central) { throw BLEError(failure: failure) }
-        let targets: [KnownCentral]
-        if let central {
-            guard gatt.registry.isSubscribed(central, to: ref) else {
-                throw BLEError(failure: BLEFailure(code: .notSubscribed, message: "구독하지 않은 central: \(central)"))
-            }
-            targets = gatt.registry.known.filter { $0.id == central }
-        } else {
-            targets = gatt.registry.known.filter { $0.subscriptions.contains(ref) }
-        }
-        if let short = targets.first(where: { value.count > $0.maxNotifyLength }) {
-            throw BLEError(failure: BLEFailure(
-                code: .payloadTooLarge,
-                message: "값 \(value.count)바이트 > \(short.id) 의 maxNotifyLength \(short.maxNotifyLength)"
-            ))
-        }
+        let targets = try gatt.notifyTargets(ref, value: value, central: central).get()
         gatt.store(ref, value: value, central: central)
         if targets.isEmpty { return NotifyResult(sentTo: [], failed: [:]) }
-        return try await notifier.enqueue(value, for: ref, to: targets.map(\.id)).value()
+        return try await notifier.enqueue(value, for: ref, to: targets).value()
     }
 
     /// 멱등. 광고를 멈추고 기다리던 명령을 `PERIPHERAL_CLOSED` 로 끝낸 뒤 서비스를 지우고 모든 흐름을 닫는다

@@ -125,6 +125,27 @@ package final class GattServerController {
         return nil
     }
 
+    /// `notify` 의 대상 판단(Android `ValueCommands` 와 같은 순서): `checkTarget` → 지정 central 의 구독 → 대상 고르기 → 대상별 `maxNotifyLength`
+    package func notifyTargets(_ ref: LocalCharacteristicRef, value: Data, central: CentralID?) -> Result<[CentralID], BLEError> {
+        if let failure = checkTarget(ref, value: value, central: central) { return .failure(BLEError(failure: failure)) }
+        let targets: [KnownCentral]
+        if let central {
+            guard registry.isSubscribed(central, to: ref) else {
+                return .failure(BLEError(failure: BLEFailure(code: .notSubscribed, message: "구독하지 않은 central: \(central)")))
+            }
+            targets = registry.known.filter { $0.id == central }
+        } else {
+            targets = registry.known.filter { $0.subscriptions.contains(ref) }
+        }
+        if let short = targets.first(where: { value.count > $0.maxNotifyLength }) {
+            return .failure(BLEError(failure: BLEFailure(
+                code: .payloadTooLarge,
+                message: "값 \(value.count)바이트 > \(short.id) 의 maxNotifyLength \(short.maxNotifyLength)"
+            )))
+        }
+        return .success(targets.map(\.id))
+    }
+
     /// 검사를 지난 값을 저장한다. central 이 nil 이면 기본값과 모든 사본
     package func store(_ ref: LocalCharacteristicRef, value: Data, central: CentralID?) {
         if let central {
