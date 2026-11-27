@@ -76,11 +76,10 @@ public final class RoleCounterpart: @unchecked Sendable {
         link.send(RelayMessage.line(.reply(request, seq: seq, reply)))
     }
 
-    /// 실행기가 `central` 레인에 남기는 `notify <기호>` 를 알림 메시지로 바로 보낸다
+    /// 실행기가 남기는 알림을 값(`hex`, 진단용)과 함께 바로 보낸다
     private func forwarder() -> RoleObserver {
-        RoleObserver { [link] entry, lane in
-            guard lane == .central, entry.hasPrefix("notify ") else { return }
-            link.send(RelayMessage.line(.notify(char: String(entry.dropFirst("notify ".count)), hex: nil)))
+        RoleObserver { [link] symbol, value in
+            link.send(RelayMessage.line(.notify(char: symbol, hex: value.map(RoleSyntax.hex))))
         }
     }
 }

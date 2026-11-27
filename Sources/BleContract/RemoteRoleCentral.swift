@@ -137,7 +137,7 @@ public final class RemoteRoleCentral: RoleCentral, @unchecked Sendable {
         }
         switch message {
         case .notify(let char, _):
-            lock.withLock { observer }?.record("notify \(char)", lane: .central)
+            lock.withLock { observer }?.notify(char, value: nil)
         case .reply(let kind, let seq, let reply):
             // seq 가 없는 응답은 시간 초과 뒤 늦게 온 것이라 버린다
             let waiting = lock.withLock { () -> CheckedContinuation<RelayMessage.Reply, Error>? in

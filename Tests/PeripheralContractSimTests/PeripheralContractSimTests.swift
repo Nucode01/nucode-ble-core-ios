@@ -117,6 +117,6 @@ struct PeripheralContractRelayTests {
         let relayed = relay.lines
         #expect(!relayed.contains { $0.hasPrefix("stop bad") }, "\(relayed.filter { $0.hasPrefix("stop") })")
         #expect(relayed.filter { $0.hasPrefix("target {\"op\":\"prepare\"") }.count == RoleSim.selectedIds.count)
-        #expect(relayed.contains { $0.hasPrefix("counterpart {\"ev\":\"notify\"") })
+        #expect(relayed.contains { $0 == #"counterpart {"ev":"notify","char":"lab.tx","hex":"02"}"# }, "알림 값이 hex 로 실려야 한다")
     }
 }

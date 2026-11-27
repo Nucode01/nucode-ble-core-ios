@@ -42,22 +42,30 @@ public final class RoleObserver: @unchecked Sendable {
     private let lock = NSLock()
     private var lanes: [RoleLane: [String]] = [:]
     private var closed = false
-    private let onRecord: (@Sendable (String, RoleLane) -> Void)?
+    private let onNotify: (@Sendable (String, [UInt8]?) -> Void)?
 
-    public init() { onRecord = nil }
+    public init() { onNotify = nil }
 
-    /// 남긴 기록을 바로 넘겨받는다(상대 agent 가 알림을 중계로 보낼 때)
-    public init(onRecord: @escaping @Sendable (String, RoleLane) -> Void) { self.onRecord = onRecord }
+    /// `notify(_:value:)` 로 남긴 알림을 값과 함께 바로 넘겨받는다(상대 agent 가 알림을 중계로 보낼 때)
+    public init(onNotify: @escaping @Sendable (_ symbol: String, _ value: [UInt8]?) -> Void) { self.onNotify = onNotify }
 
     /// 값 레인(`advertising` · `services` · `centrals`)은 시작 값을 넣고 바뀔 때만 남긴다(연속 중복 합침)
     public func record(_ entry: String, lane: RoleLane) {
-        let kept = lock.withLock { () -> Bool in
+        _ = keep(entry, lane)
+    }
+
+    /// 상대 central 이 받은 알림: `central` 레인에 `notify <기호>` 를 남긴다. 값은 레인에 남기지 않는다(진단용)
+    public func notify(_ symbol: String, value: [UInt8]?) {
+        if keep("notify \(symbol)", .central) { onNotify?(symbol, value) }
+    }
+
+    private func keep(_ entry: String, _ lane: RoleLane) -> Bool {
+        lock.withLock { () -> Bool in
             guard !closed else { return false }
             if lane.isValueLane, lanes[lane]?.last == entry { return false }
             lanes[lane, default: []].append(entry)
             return true
         }
-        if kept { onRecord?(entry, lane) }
     }
 
     /// `services` 레인 모양 `{a,b}`(이름순, 공백 없음)

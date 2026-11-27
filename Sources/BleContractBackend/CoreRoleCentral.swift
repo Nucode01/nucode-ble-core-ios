@@ -11,15 +11,28 @@ public final class CoreRoleCentral: RoleCentral, @unchecked Sendable {
     static let adapterTimeout: Duration = .seconds(10)
 
     private let client: any BLEClient
+    private let diag: @Sendable (String) -> Void
+    private let started = ContinuousClock.now
     private let lock = NSLock()
     private var gatt: RoleGatt?
     private var observer: RoleObserver?
     private var found: PeripheralID?
+    /// 진단용: 앞 시나리오에서 찾은 기기(finish 뒤에도 남긴다)
+    private var lastFound: PeripheralID?
     private var session: (any BLESession)?
     private var notifyTasks: [Task<Void, Never>] = []
 
-    public init(client: any BLEClient = BLEClientFactory.make(options: BLEOptions())) {
+    /// - Parameter diag: 진단 줄(판정에 쓰지 않는다). 기본은 표준 출력 `COUNTERPART|diag|<ms>|…`
+    public init(
+        client: any BLEClient = BLEClientFactory.make(options: BLEOptions()),
+        diag: (@Sendable (String) -> Void)? = nil
+    ) {
         self.client = client
+        let started = self.started
+        self.diag = diag ?? { line in
+            let ms = (ContinuousClock.now - started).components
+            print("COUNTERPART|diag|\(ms.seconds * 1000 + ms.attoseconds / 1_000_000_000_000_000)|\(line)")
+        }
         client.start()
     }
 
@@ -39,10 +52,18 @@ public final class CoreRoleCentral: RoleCentral, @unchecked Sendable {
             self.gatt = gatt
             self.observer = observer
         }
+        diag("prepare \(scenario)")
     }
 
     public func perform(_ step: RoleCentralStep) async throws -> RoleCentralOutcome {
         guard let gatt = lock.withLock({ gatt }) else { throw ContractError("perform before prepare") }
+        diag("perform \(step.wire)")
+        let outcome = try await run(step, gatt)
+        diag("result \(step.action.name) \(outcome)")
+        return outcome
+    }
+
+    private func run(_ step: RoleCentralStep, _ gatt: RoleGatt) async throws -> RoleCentralOutcome {
         do {
             switch step.action {
             case .scan(let symbol, let timeoutMs):
@@ -64,7 +85,13 @@ public final class CoreRoleCentral: RoleCentral, @unchecked Sendable {
                 // 스트림을 먼저 받아야 CCCD 확인 직후 온 알림을 잃지 않는다
                 let stream = session.notifications(for: ref)
                 let observer = lock.withLock { self.observer }
-                let task = Task { for await _ in stream { observer?.record("notify \(symbol)", lane: .central) } }
+                let diag = diag
+                let task = Task {
+                    for await value in stream {
+                        diag("notify \(symbol) \(value.map { String(format: "%02X", $0) }.joined())")
+                        observer?.notify(symbol, value: Array(value))
+                    }
+                }
                 lock.withLock { notifyTasks.append(task) }
                 try await session.subscribe(ref)
                 return .ok
@@ -98,12 +125,19 @@ public final class CoreRoleCentral: RoleCentral, @unchecked Sendable {
         guard let uuid = gatt.service(symbol).flatMap({ BLEUUID(string: $0.uuid) }) else { throw ContractError("no service \(symbol)") }
         let results = client.scanResults
         try await client.startScan(request: ScanRequest(filter: NucodeBleCore.ScanFilter(serviceUUIDs: [uuid])))
+        let diag = diag
         let id = try? await Self.within(.milliseconds(timeoutMs), "scan") {
-            for await result in results { return result.peripheralID }
+            for await result in results {
+                diag("scan found \(result.peripheralID.rawValue) rssi \(result.rssi) previous \(self.lock.withLock { self.lastFound?.rawValue ?? "-" })")
+                return result.peripheralID
+            }
             throw ContractError("scan result stream ended")
         }
         await client.stopScan()
-        lock.withLock { found = id }
+        lock.withLock {
+            found = id
+            if let id { lastFound = id }
+        }
         return id == nil ? .none : .ok
     }
 
@@ -113,9 +147,11 @@ public final class CoreRoleCentral: RoleCentral, @unchecked Sendable {
         let states = session.connectionStates
         lock.withLock { self.session = session }
         try await session.connect(options: ConnectOptions())
+        let diag = diag
         let failure: String? = try await Self.within(Self.readyTimeout, "connect Ready") {
             var started = false
             for await state in states {
+                diag("connection \(state)")
                 switch state {
                 case .ready: return nil
                 case .disconnected(.failed(let failure)) where started: return failure.code.value

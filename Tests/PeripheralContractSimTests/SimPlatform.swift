@@ -21,7 +21,7 @@ final class SimPeripheralManager: PeripheralManagerPort {
     private var pending: [Int: CheckedContinuation<(status: Int, value: Data?), Never>] = [:]
     private var nextToken = 0
     /// 상대 central 이 받은 알림
-    var onNotify: (@Sendable (LocalCharacteristicRef) -> Void)?
+    var onNotify: (@Sendable (LocalCharacteristicRef, Data) -> Void)?
 
     /// 상대 central. iPhone central 의 MTU 23 기준 최소 길이로 둔다
     static let central = PortCentral(id: "sim-central", maximumUpdateValueLength: 20)
@@ -69,7 +69,7 @@ final class SimPeripheralManager: PeripheralManagerPort {
 
     func updateValue(_ value: Data, for characteristic: LocalCharacteristicRef, onlyTo central: CentralID) -> Bool? {
         guard hasCharacteristic(characteristic), central.rawValue == Self.central.id else { return nil }
-        if subscriptions.contains(characteristic) { onNotify?(characteristic) }
+        if subscriptions.contains(characteristic) { onNotify?(characteristic, value) }
         return true
     }
 
@@ -153,8 +153,8 @@ final class SimCentral: RoleCentral, @unchecked Sendable {
         let symbols = Dictionary(uniqueKeysWithValues: gatt.characteristics.compactMap { c in
             Self.ref(gatt, c.symbol).map { ($0, c.symbol) }
         })
-        await manager.setNotifySink { ref in
-            observer.record("notify \(symbols[ref] ?? "\(ref.characteristicUUID)")", lane: .central)
+        await manager.setNotifySink { ref, value in
+            observer.notify(symbols[ref] ?? "\(ref.characteristicUUID)", value: Array(value))
         }
     }
 
@@ -223,7 +223,7 @@ final class SimCentral: RoleCentral, @unchecked Sendable {
 }
 
 extension SimPeripheralManager {
-    func setNotifySink(_ sink: @escaping @Sendable (LocalCharacteristicRef) -> Void) {
+    func setNotifySink(_ sink: @escaping @Sendable (LocalCharacteristicRef, Data) -> Void) {
         onNotify = sink
     }
 }
