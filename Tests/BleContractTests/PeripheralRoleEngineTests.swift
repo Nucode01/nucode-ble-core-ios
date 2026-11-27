@@ -18,8 +18,8 @@ struct PeripheralRoleEngineTests {
     }
 
     final class StubCentral: RoleCentral, @unchecked Sendable {
-        func prepare(gatt: RoleGatt, observer: RoleObserver) async throws {}
-        func perform(_ action: RoleCentralAction) async -> RoleCentralOutcome { .none }
+        func prepare(scenario: String, gatt: RoleGatt, observer: RoleObserver) async throws {}
+        func perform(_ step: RoleCentralStep) async throws -> RoleCentralOutcome { .none }
         func finish() async {}
     }
 

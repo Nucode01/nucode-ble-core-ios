@@ -42,16 +42,22 @@ public final class RoleObserver: @unchecked Sendable {
     private let lock = NSLock()
     private var lanes: [RoleLane: [String]] = [:]
     private var closed = false
+    private let onRecord: (@Sendable (String, RoleLane) -> Void)?
 
-    public init() {}
+    public init() { onRecord = nil }
+
+    /// 남긴 기록을 바로 넘겨받는다(상대 agent 가 알림을 중계로 보낼 때)
+    public init(onRecord: @escaping @Sendable (String, RoleLane) -> Void) { self.onRecord = onRecord }
 
     /// 값 레인(`advertising` · `services` · `centrals`)은 시작 값을 넣고 바뀔 때만 남긴다(연속 중복 합침)
     public func record(_ entry: String, lane: RoleLane) {
-        lock.withLock {
-            guard !closed else { return }
-            if lane.isValueLane, lanes[lane]?.last == entry { return }
+        let kept = lock.withLock { () -> Bool in
+            guard !closed else { return false }
+            if lane.isValueLane, lanes[lane]?.last == entry { return false }
             lanes[lane, default: []].append(entry)
+            return true
         }
+        if kept { onRecord?(entry, lane) }
     }
 
     /// `services` 레인 모양 `{a,b}`(이름순, 공백 없음)
@@ -81,11 +87,12 @@ public protocol RoleTarget: Sendable {
     func finish() async
 }
 
-/// 상대 central(sim: 가짜 central, device: 반대편 폰의 ble-core central)
+/// 상대 central(sim: 가짜 central, device: 중계 너머 반대편 폰의 ble-core central)
 public protocol RoleCentral: Sendable {
-    /// 받은 알림은 `observer` 의 `central` 레인에 `notify <기호>` 로 남긴다
-    func prepare(gatt: RoleGatt, observer: RoleObserver) async throws
-    func perform(_ action: RoleCentralAction) async -> RoleCentralOutcome
+    /// 받은 알림은 `observer` 의 `central` 레인에 `notify <기호>` 로 남긴다. 앞 시나리오의 연결 · 구독이 남아 있으면 정리한다
+    func prepare(scenario: String, gatt: RoleGatt, observer: RoleObserver) async throws
+    /// core 실패는 `.failed` 결과다. 던지면 단계 실패다(응답 시간 초과, 실행할 수 없는 단계, 중계 끊김)
+    func perform(_ step: RoleCentralStep) async throws -> RoleCentralOutcome
     /// 기록을 닫은 뒤 부른다. 연결이 있으면 끊는다
     func finish() async
 }
@@ -122,12 +129,12 @@ public struct RoleEngine: Sendable {
         var failure: String?
         do {
             try await target.prepare(gatt: scenario.gatt, observer: observer)
-            try await central.prepare(gatt: scenario.gatt, observer: observer)
+            try await central.prepare(scenario: scenario.id, gatt: scenario.gatt, observer: observer)
         } catch {
             failure = "prepare: \(error)"
         }
         if failure == nil {
-            failure = await runSteps(scenario.steps, target: target, central: central, observer: observer)
+            failure = await runSteps(scenario, target: target, central: central, observer: observer)
         }
         try? await clock.sleep(settleMs)
         observer.close()
@@ -149,14 +156,19 @@ public struct RoleEngine: Sendable {
     }
 
     /// 단계 실패면 그 이유
-    private func runSteps(_ steps: [RoleStep], target: some RoleTarget, central: some RoleCentral, observer: RoleObserver) async -> String? {
-        for (i, step) in steps.enumerated() {
+    private func runSteps(_ scenario: RoleScenario, target: some RoleTarget, central: some RoleCentral, observer: RoleObserver) async -> String? {
+        for (i, step) in scenario.steps.enumerated() {
             switch step {
             case .call(let call):
                 let outcome = await target.call(call)
                 observer.record(Self.line(call.name, call.symbol, outcome.rendered), lane: .result)
             case .central(let action):
-                let outcome = await central.perform(action)
+                let outcome: RoleCentralOutcome
+                do {
+                    outcome = try await central.perform(RoleCentralStep(action: action, wire: scenario.wireSteps[i]))
+                } catch {
+                    return "steps[\(i)]: central \(action.name): \(error)"
+                }
                 observer.record(Self.line(action.name, action.symbol, outcome.rendered), lane: .central)
             case .await(let lane, let condition, let timeoutMs):
                 if !(await wait(lane: lane, condition: condition, timeoutMs: timeoutMs, observer: observer)) {

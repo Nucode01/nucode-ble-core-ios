@@ -42,6 +42,8 @@ public struct RoleGatt: Sendable, Equatable {
     /// 파일에 적힌 순서
     public let services: [Service]
     public let characteristics: [Characteristic]
+    /// 파일 내용을 JSON 한 줄로 다시 쓴 것. 중계 `prepare` 에 그대로 싣는다
+    public let wire: String
 
     public func service(_ symbol: String) -> Service? { services.first { $0.symbol == symbol } }
     public func characteristic(_ symbol: String) -> Characteristic? { characteristics.first { $0.symbol == symbol } }
@@ -51,7 +53,8 @@ public struct RoleGatt: Sendable, Equatable {
 
     static func parse(_ data: Data, expectedName: String) throws -> RoleGatt {
         let source = "gatt/\(expectedName).json"
-        let root = try JSONObject(try JSONValue.parse(data, source: source), path: source)
+        let value = try JSONValue.parse(data, source: source)
+        let root = try JSONObject(value, path: source)
         try root.only(["format", "name", "summary", "services", "characteristics"])
         guard try root.int("format") == 1 else { throw ContractError("\(source): format is not 1") }
         guard try root.string("name") == expectedName else { throw ContractError("\(source): name differs from file name") }
@@ -103,7 +106,15 @@ public struct RoleGatt: Sendable, Equatable {
                 characteristics.append(Characteristic(symbol: symbol, service: serviceSymbol, uuid: uuid, properties: properties, value: value))
             }
         }
-        return RoleGatt(name: expectedName, services: services, characteristics: characteristics)
+        let wire = String(decoding: try value.serialized(), as: UTF8.self)
+        return RoleGatt(name: expectedName, services: services, characteristics: characteristics, wire: wire)
+    }
+
+    /// 중계 `prepare` 에 실려 온 gatt 객체. 이름은 객체의 `name` 이다
+    public static func parse(wire: String) throws -> RoleGatt {
+        let data = Data(wire.utf8)
+        let root = try JSONObject(try JSONValue.parse(data, source: "prepare.gatt"), path: "prepare.gatt")
+        return try parse(data, expectedName: try root.string("name"))
     }
 }
 
@@ -138,6 +149,26 @@ public enum RoleCall: Sendable, Equatable {
         case .setValue(let c, _), .notify(let c, _): c
         default: nil
         }
+    }
+}
+
+/// 상대 central 단계 하나: 해석한 동작과 시나리오 파일의 단계 JSON(한 줄). 원격 central 은 `wire` 를 중계 `perform` 에 그대로 싣는다
+public struct RoleCentralStep: Sendable, Equatable {
+    public let action: RoleCentralAction
+    public let wire: String
+
+    public init(action: RoleCentralAction, wire: String) {
+        self.action = action
+        self.wire = wire
+    }
+
+    /// 중계 `perform` 의 `step` 을 시나리오 단계와 같은 규칙으로 읽는다(상대 agent 용)
+    public static func parse(wire: String, gatt: RoleGatt) throws -> RoleCentralStep {
+        let value = try JSONValue.parse(Data(wire.utf8), source: "perform.step")
+        guard case .central(let action) = try RoleScenario.parseStep(JSONObject(value, path: "perform.step"), gatt: gatt) else {
+            throw ContractError("perform.step: not a central step")
+        }
+        return RoleCentralStep(action: action, wire: wire)
     }
 }
 
@@ -198,6 +229,8 @@ public struct RoleScenario: Sendable, Equatable {
     public let platforms: [String]
     public let gatt: RoleGatt
     public let steps: [RoleStep]
+    /// `steps` 와 같은 순서의 단계 JSON(한 줄)
+    public let wireSteps: [String]
     public let expect: [RoleLane: [String]]
     public let diffIgnore: [String]
 
@@ -246,6 +279,7 @@ public struct RoleScenario: Sendable, Equatable {
         let rawSteps = try root.array("steps")
         guard !rawSteps.isEmpty else { throw ContractError("\(source): steps is empty") }
         var steps: [RoleStep] = []
+        var wireSteps: [String] = []
         var scanned = false
         for (i, raw) in rawSteps.enumerated() {
             let step = try parseStep(JSONObject(raw, path: "\(source).steps[\(i)]"), gatt: gatt)
@@ -254,6 +288,7 @@ public struct RoleScenario: Sendable, Equatable {
                 throw ContractError("\(source).steps[\(i)]: connect without an earlier central scan")
             }
             steps.append(step)
+            wireSteps.append(String(decoding: try raw.serialized(), as: UTF8.self))
         }
 
         let expectObject = try root.object("expect")
@@ -282,11 +317,11 @@ public struct RoleScenario: Sendable, Equatable {
 
         return RoleScenario(
             id: expectedId, summary: summary, status: status, runsOn: runsOn, platforms: platforms,
-            gatt: gatt, steps: steps, expect: expect, diffIgnore: diffIgnore
+            gatt: gatt, steps: steps, wireSteps: wireSteps, expect: expect, diffIgnore: diffIgnore
         )
     }
 
-    private static func parseStep(_ o: JSONObject, gatt: RoleGatt) throws -> RoleStep {
+    static func parseStep(_ o: JSONObject, gatt: RoleGatt) throws -> RoleStep {
         let kinds = ["call", "central", "await"].filter(o.has)
         guard kinds.count == 1 else { throw ContractError("\(o.path): give exactly one of call, central, await") }
         let kind = kinds[0]

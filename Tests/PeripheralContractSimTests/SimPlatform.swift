@@ -148,7 +148,7 @@ final class SimCentral: RoleCentral, @unchecked Sendable {
         self.clock = clock
     }
 
-    func prepare(gatt: RoleGatt, observer: RoleObserver) async throws {
+    func prepare(scenario: String, gatt: RoleGatt, observer: RoleObserver) async throws {
         lock.withLock { self.gatt = gatt }
         let symbols = Dictionary(uniqueKeysWithValues: gatt.characteristics.compactMap { c in
             Self.ref(gatt, c.symbol).map { ($0, c.symbol) }
@@ -158,7 +158,8 @@ final class SimCentral: RoleCentral, @unchecked Sendable {
         }
     }
 
-    func perform(_ action: RoleCentralAction) async -> RoleCentralOutcome {
+    func perform(_ step: RoleCentralStep) async throws -> RoleCentralOutcome {
+        let action = step.action
         guard let gatt = lock.withLock({ self.gatt }) else { return .failed(code: "NOT_PREPARED") }
         switch action {
         case .scan(let symbol, let timeoutMs):
@@ -202,7 +203,11 @@ final class SimCentral: RoleCentral, @unchecked Sendable {
     }
 
     func finish() async {
-        _ = await perform(.disconnect)
+        let was = lock.withLock { () -> Bool in
+            defer { connected = false }
+            return connected
+        }
+        if was { await manager.centralDisconnected() }
     }
 
     private func readyRef(_ gatt: RoleGatt, _ symbol: String) -> LocalCharacteristicRef? {
