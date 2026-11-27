@@ -26,6 +26,8 @@ package final class NotifySender {
     /// 기한 하나마다 는다. 취소 전에 이미 깨어난 기한이 새 기한을 덮지 않게 대조한다(GattServerController.pump 와 같다)
     private var attempt = 0
     private var isClosed = false
+    /// 서비스가 아직 등록돼 있는가(GattServerController 가 답한다). 지워졌으면 그 central 은 `LOCAL_ATTRIBUTE_NOT_FOUND`
+    package var hasAttribute: (LocalCharacteristicRef) -> Bool = { _ in true }
 
     package init(clock: any BLEClock, timeoutMilliseconds: Int, registry: CentralRegistry) {
         self.clock = clock
@@ -79,8 +81,13 @@ package final class NotifySender {
             var job = jobs[0]
             while job.index < job.targets.count {
                 let central = job.targets[job.index]
-                if !registry.contains(central) {
-                    job.failed[central] = BLEFailure(code: .centralNotConnected, message: "알림 차례 전에 central 이 목록에서 빠졌다")
+                if !hasAttribute(job.ref) {
+                    job.failed[central] = BLEFailure(code: .localAttributeNotFound, message: "알림 차례 전에 서비스가 지워졌다")
+                    job.index += 1
+                    continue
+                }
+                // 대상은 차례가 왔을 때 구독 중인 central 이다. 그 사이 해지하거나 끊긴 central 은 sentTo · failed 어디에도 넣지 않는다(peripheral-api §5.5 notify)
+                if !registry.isSubscribed(central, to: job.ref) {
                     job.index += 1
                     continue
                 }

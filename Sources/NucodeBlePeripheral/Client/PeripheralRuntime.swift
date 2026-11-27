@@ -31,6 +31,7 @@ package final class PeripheralRuntime: PeripheralManagerPortDelegate {
         let registry = CentralRegistry()
         gatt = GattServerController(clock: clock, timeoutMilliseconds: options.operationTimeoutMilliseconds, registry: registry)
         notifier = NotifySender(clock: clock, timeoutMilliseconds: options.operationTimeoutMilliseconds, registry: registry)
+        notifier.hasAttribute = { [gatt] ref in gatt.characteristic(ref) != nil }
         eventBufferCapacity = options.eventBufferCapacity
         adapter.publishBeforeStart(authorization: authorization)
     }

@@ -223,6 +223,25 @@ final class GattServerTests: XCTestCase {
         XCTAssertEqual(runOnCore { h.manager.response(readBack)?.value }, Data("hi".utf8), "notify 는 값도 바꾼다")
     }
 
+    func testCentralUnsubscribedBeforeItsTurnIsLeftOut() async throws {
+        let h = try await ready()
+        runOnCore {
+            h.manager.subscribe(F.phone, F.tx)
+            h.manager.subscribe(F.tablet, F.tx)
+            h.manager.queueRoom = 1
+        }
+        let task = Task { [peripheral = h.peripheral, tx] in try await peripheral.notify(Data([1]), for: tx, central: nil) }
+        try await Task.sleep(for: .milliseconds(5))
+        // 두 번째 central 은 차례를 기다리는 중에 해지한다
+        runOnCore {
+            h.manager.subscribe(F.tablet, F.tx, false)
+            h.manager.drainQueue()
+        }
+        let result = try await task.value
+        XCTAssertEqual(result.sentTo.map(\.rawValue), ["central-a"])
+        XCTAssertTrue(result.failed.isEmpty, "해지한 central 은 failed 에도 넣지 않는다: \(result.failed)")
+    }
+
     func testCancelledTimeoutDoesNotFailTheNextWait() async throws {
         // 기한 20000ms 는 200ms. 첫 기한(0ms 에 걺)은 취소돼도 200ms 에 깨어나고, 새 기한(150ms 에 걺)은 350ms 다
         let h = await PeripheralHarness(options: BLEPeripheralOptions(operationTimeoutMilliseconds: 20_000), clock: UncancellableClock())
