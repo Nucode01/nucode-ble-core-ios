@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-15)
+
+add-on product `NucodeBlePeripheral` 이 생겨 minor 를 올렸다. `NucodeBleCore` 의 공개 API 는 바뀌지 않았다.
 
 ### Added
 
