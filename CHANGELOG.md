@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-12-18)
+
+`LocalCharacteristic` 에 속성 보안 인자가 생겨 minor 를 올렸다. `NucodeBleCore` 의 공개 API 는 바뀌지 않았다.
 
 ### Added
 
@@ -11,8 +13,7 @@
   - 페어링하지 않은 central 의 접근에는 OS 가 페어링을 요청하고, 모듈은 그 요청을 받지 않는다. 페어링 · 본딩은 OS 가 한다.
   - descriptor 보안과 인증(MITM) 수준은 없다. `CBMutableDescriptor` 에 권한이 없다.
 - 측정 프로브: `PeripheralProbes` 의 `testSecurityTarget`. 암호화 characteristic 에 페어링하지 않은 central 이 접근할 때 모듈이 받은 사건을 남긴다.
-
-`NucodeBleCore` 는 바뀌지 않았다.
+- 기기 확인 범위: 페어링하지 않은 Android central 의 거절은 iPhone 대상에서 확인했다(A 읽기 · 쓰기와 B 구독은 모듈에 오지 않고, 대조군 C 구독은 왔다). 페어링 팝업 승인 뒤의 성공은 확인하지 않았다.
 
 ## 0.8.0 (2026-12-15)
 
