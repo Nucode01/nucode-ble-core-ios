@@ -63,7 +63,7 @@ final class CoreBluetoothPeripheralManager: NSObject, PeripheralManagerPort, CBP
         cbService.characteristics = service.characteristics.map { characteristic in
             let cbCharacteristic = CBMutableCharacteristic(
                 type: Self.cbUUID(characteristic.uuid),
-                properties: Self.properties(characteristic.properties),
+                properties: Self.properties(characteristic),
                 value: nil,
                 permissions: Self.permissions(characteristic)
             )
@@ -145,13 +145,19 @@ final class CoreBluetoothPeripheralManager: NSObject, PeripheralManagerPort, CBP
         )
     }
 
-    private static func properties(_ properties: Set<CharacteristicProperty>) -> CBCharacteristicProperties {
+    /// 암호화 구독 비트(0x100 · 0x200)는 8비트 ATT 속성 바이트 밖이라 `.notify` · `.indicate` 를 대신하지 못한다. 둘을 같이 둔다
+    nonisolated static func properties(_ characteristic: LocalCharacteristic) -> CBCharacteristicProperties {
+        let properties = characteristic.properties
         var result: CBCharacteristicProperties = []
         if properties.contains(.read) { result.insert(.read) }
         if properties.contains(.writeWithResponse) { result.insert(.write) }
         if properties.contains(.writeWithoutResponse) { result.insert(.writeWithoutResponse) }
         if properties.contains(.notify) { result.insert(.notify) }
         if properties.contains(.indicate) { result.insert(.indicate) }
+        if characteristic.subscribeSecurity == .encrypted {
+            if properties.contains(.notify) { result.insert(.notifyEncryptionRequired) }
+            if properties.contains(.indicate) { result.insert(.indicateEncryptionRequired) }
+        }
         return result
     }
 
