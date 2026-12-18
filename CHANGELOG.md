@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 (2026-12-18)
+
+`BLEOptions` 에 작업 기한 인자가 생겨 minor 를 올렸다. 기존 `BLEOptions(restoreIdentifier:)` 호출은 그대로 컴파일된다. `NucodeBlePeripheral` 은 바뀌지 않았다.
 
 ### Added
 
