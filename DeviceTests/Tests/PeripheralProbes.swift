@@ -8,7 +8,7 @@ import XCTest
 /// - testReqErrTarget: lab 을 올리고 광고한 채 BLE_PROBE_SECONDS(기본 90) 동안 events 를 남긴다(상대의 512 초과 쓰기 응답 확인)
 /// - testMultiTarget: 서로 다른 central 2개의 lab.tx 구독을 최대 BLE_PROBE_SECONDS(기본 120) 기다린 뒤 notify 01 을 한 번 보낸다
 /// - testMultiCentral: ble-core central 로 lab 을 찾아 구독하고 알림을 최대 BLE_PROBE_SECONDS(기본 120) 기다린다
-/// - testSecurityTarget: sec 서비스(A: Read · Write 둘 다 Encrypted, B: Read · Notify 읽기만 Encrypted)를 올리고 광고한 채
+/// - testSecurityTarget: sec 서비스(A: Read · Write 둘 다 Encrypted, B: Read · Notify 읽기 · 구독 Encrypted, C: Read · Notify 대조군)를 올리고 광고한 채
 ///   BLE_PROBE_SECONDS(기본 120) 동안 events 를 남긴다. 상대는 페어링하지 않은 central 이고 페어링 창은 누르지 않는다
 /// 기록 줄 `PROBE|ios|<시험>|<종류>|<값>`. 시각이 붙는 줄은 `PROBE|ios|<시험>|<ms>|<종류>|<값>`
 final class PeripheralProbes: XCTestCase {
@@ -28,12 +28,15 @@ final class PeripheralProbes: XCTestCase {
     static let secService = BLEUUID(string: "c3a70100-5b1e-4f7a-9c2d-37a1b2c3d400")!
     static let secA = BLEUUID(string: "c3a70101-5b1e-4f7a-9c2d-37a1b2c3d400")!
     static let secB = BLEUUID(string: "c3a70102-5b1e-4f7a-9c2d-37a1b2c3d400")!
+    static let secC = BLEUUID(string: "c3a70103-5b1e-4f7a-9c2d-37a1b2c3d400")!
 
     static var sec: LocalService {
         LocalService(uuid: secService, characteristics: [
             LocalCharacteristic(uuid: secA, properties: [.read, .writeWithResponse], value: Data([0xA0]),
                                 readSecurity: .encrypted, writeSecurity: .encrypted),
-            LocalCharacteristic(uuid: secB, properties: [.read, .notify], value: Data([0xB0]), readSecurity: .encrypted),
+            LocalCharacteristic(uuid: secB, properties: [.read, .notify], value: Data([0xB0]),
+                                readSecurity: .encrypted, subscribeSecurity: .encrypted),
+            LocalCharacteristic(uuid: secC, properties: [.read, .notify], value: Data([0xC0])),
         ])
     }
 
@@ -138,7 +141,8 @@ final class PeripheralProbes: XCTestCase {
     // MARK: 4. 속성 보안: 대상
 
     /// 확인 (1): 페어링하지 않은 central 이 sec.a 를 읽고 쓸 때 OS 가 페어링을 요청하는지, 누르지 않으면 central 이 받는 ATT 오류,
-    /// 모듈에 Read · Write 사건이 오지 않는지. 확인 (2): sec.b 구독에 iOS 가 암호화를 요구하는지(Subscribed 사건이 오는지).
+    /// 모듈에 Read · Write 사건이 오지 않는지. 확인 (2): subscribeSecurity 를 잠근 sec.b 구독을 iOS 가 막는지(Subscribed 사건이 오지 않는지).
+    /// sec.c 는 보안 없는 대조군이라 구독이 되어야 한다.
     /// 페어링 요청 여부와 ATT 오류는 상대 central 기록에서 본다. 이 시험은 모듈이 받은 사건만 남긴다
     func testSecurityTarget() async throws {
         let log = ProbeLog("securityTarget")
@@ -151,6 +155,7 @@ final class PeripheralProbes: XCTestCase {
         print("PROBE|ios|securityTarget|summary|events=\(sec.joined(separator: ","))")
         print("PROBE|ios|securityTarget|summary|aReadWrite=\(sec.contains { $0.hasPrefix("Read sec.a") || $0.hasPrefix("Write sec.a") } ? "seen" : "none")")
         print("PROBE|ios|securityTarget|summary|bSubscribed=\(sec.contains { $0.hasPrefix("Subscribed sec.b") } ? "seen" : "none")")
+        print("PROBE|ios|securityTarget|summary|cSubscribed=\(sec.contains { $0.hasPrefix("Subscribed sec.c") } ? "seen" : "none")")
     }
 
     // MARK: 도우미
@@ -248,6 +253,7 @@ final class ProbeLog: @unchecked Sendable {
             case PeripheralProbes.rx: "lab.rx"
             case PeripheralProbes.secA: "sec.a"
             case PeripheralProbes.secB: "sec.b"
+            case PeripheralProbes.secC: "sec.c"
             default: ref.map { "\($0.characteristicUUID)" } ?? "?"
             }
         }
