@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `NucodeBlePeripheral` 속성 보안: `LocalCharacteristic` 의 `readSecurity` · `writeSecurity`(`AttributeSecurity`, `.open` 기본 · `.encrypted`). 생성자 끝의 기본값 인자라 기존 호출은 그대로 컴파일된다.
+  - `.encrypted` 는 CoreBluetooth `.readEncryptionRequired` · `.writeEncryptionRequired` 로 올린다. 해당 속성(Read, Write 둘 중 하나)이 없으면 그 값은 무시한다.
+  - 페어링하지 않은 central 의 접근에는 OS 가 페어링을 요청하고, 모듈은 그 요청을 받지 않는다. 페어링 · 본딩은 OS 가 한다.
+  - descriptor 보안과 인증(MITM) 수준은 없다. `CBMutableDescriptor` 에 권한이 없다.
+
+`NucodeBleCore` 는 바뀌지 않았다.
+
 ## 0.8.0 (2026-12-15)
 
 add-on product `NucodeBlePeripheral` 이 생겨 minor 를 올렸다. `NucodeBleCore` 의 공개 API 는 바뀌지 않았다.

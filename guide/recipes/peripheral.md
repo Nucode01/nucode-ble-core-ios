@@ -50,7 +50,10 @@ enum Lab {
 ```
 
 - 같은 UUID 서비스를 두 번 등록하지 못하고, 한 서비스 안에서 같은 UUID characteristic 을 두 번 쓰지 못합니다(`DUPLICATE_LOCAL_ATTRIBUTE`).
-- 권한은 `properties` 로 정합니다. `.read` 가 있으면 읽기, `.writeWithResponse` · `.writeWithoutResponse` 중 하나가 있으면 쓰기를 받습니다. 암호화 권한은 없습니다.
+- 권한은 `properties` 로 정합니다. `.read` 가 있으면 읽기, `.writeWithResponse` · `.writeWithoutResponse` 중 하나가 있으면 쓰기를 받습니다.
+- 암호화된 링크에서만 받으려면 `readSecurity: .encrypted` · `writeSecurity: .encrypted` 를 줍니다(기본 `.open`). 해당 속성이 없으면 그 값은 무시합니다.
+  페어링하지 않은 central 이 접근하면 OS 가 페어링을 요청하고, 모듈은 그 요청을 받지 않습니다(`events` 에 남지 않습니다). 페어링 · 본딩은 OS 가 합니다.
+  descriptor 에는 보안을 줄 수 없고, 인증(MITM) 수준은 없습니다.
 - descriptor 는 사용자 설명(0x2901)과 형식(0x2904)만 됩니다. 그 밖은 `UNSUPPORTED_DESCRIPTOR` 입니다. 구독용 CCCD(0x2902)는 시스템이 만듭니다.
 - `value` 는 처음 값이고 512바이트까지입니다. 넘으면 trap 합니다.
 - `valueScope` 기본값 `.shared` 는 모든 central 이 값 하나를 같이 씁니다. `.perCentral` 은 central 마다 자기 사본을 둡니다.

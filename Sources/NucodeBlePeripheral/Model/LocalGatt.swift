@@ -20,9 +20,18 @@ public enum ValueScope: Hashable, Sendable {
     case perCentral
 }
 
+/// 속성 접근에 필요한 링크 보안(결정 A8). 페어링과 본딩은 OS 가 한다
+public enum AttributeSecurity: Hashable, Sendable {
+    /// 암호화 없이 접근한다
+    case open
+    /// 암호화된 링크에서만 접근한다. 페어링하지 않은 central 의 접근에는 OS 가 페어링을 요청하고, 모듈은 그 요청을 받지 않는다
+    case encrypted
+}
+
 /// 앱이 등록하는 characteristic. OS 에는 값 없이(dynamic) 만들고 값은 모듈이 든다(OS 캐시가 read 요청을 삼키지 않게).
 ///
-/// 권한은 properties 로 정한다: Read 가 있으면 읽기, Write 둘 중 하나가 있으면 쓰기. 암호화는 없다.
+/// 권한은 properties 로 정한다: Read 가 있으면 읽기, Write 둘 중 하나가 있으면 쓰기.
+/// `readSecurity` · `writeSecurity` 는 그 권한이 있을 때만 쓰인다. descriptor 에는 보안이 없다(`CBMutableDescriptor` 에 권한이 없다).
 /// 비교는 `onRead` 가 있는지만 본다(클로저는 같은지 비교할 수 없다).
 public struct LocalCharacteristic: Hashable, Sendable {
     /// ATT 속성 값 최대 길이
@@ -39,6 +48,10 @@ public struct LocalCharacteristic: Hashable, Sendable {
     public let onRead: (@Sendable (CentralID) -> Data)?
     /// 0x2901 · 0x2904 만 된다. CCCD 는 시스템이 만든다
     public let descriptors: [LocalDescriptor]
+    /// 읽기 보안. Read 가 없으면 무시한다
+    public let readSecurity: AttributeSecurity
+    /// 쓰기(응답 있음 · 없음) 보안. Write 가 없으면 무시한다
+    public let writeSecurity: AttributeSecurity
 
     /// 나중에 더하는 필드는 기본값이 있는 인자로 맨 끝에 더한다
     public init(
@@ -47,7 +60,9 @@ public struct LocalCharacteristic: Hashable, Sendable {
         value: Data = Data(),
         valueScope: ValueScope = .shared,
         onRead: (@Sendable (CentralID) -> Data)? = nil,
-        descriptors: [LocalDescriptor] = []
+        descriptors: [LocalDescriptor] = [],
+        readSecurity: AttributeSecurity = .open,
+        writeSecurity: AttributeSecurity = .open
     ) {
         precondition(value.count <= Self.maxAttributeBytes, "value 는 \(Self.maxAttributeBytes)바이트 이하다")
         self.uuid = uuid
@@ -56,12 +71,15 @@ public struct LocalCharacteristic: Hashable, Sendable {
         self.valueScope = valueScope
         self.onRead = onRead
         self.descriptors = descriptors
+        self.readSecurity = readSecurity
+        self.writeSecurity = writeSecurity
     }
 
     public static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.uuid == rhs.uuid && lhs.properties == rhs.properties && lhs.value == rhs.value
             && lhs.valueScope == rhs.valueScope && (lhs.onRead == nil) == (rhs.onRead == nil)
             && lhs.descriptors == rhs.descriptors
+            && lhs.readSecurity == rhs.readSecurity && lhs.writeSecurity == rhs.writeSecurity
     }
 
     public func hash(into hasher: inout Hasher) {
@@ -71,6 +89,8 @@ public struct LocalCharacteristic: Hashable, Sendable {
         hasher.combine(valueScope)
         hasher.combine(onRead == nil)
         hasher.combine(descriptors)
+        hasher.combine(readSecurity)
+        hasher.combine(writeSecurity)
     }
 }
 

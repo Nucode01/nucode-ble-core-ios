@@ -65,7 +65,7 @@ final class CoreBluetoothPeripheralManager: NSObject, PeripheralManagerPort, CBP
                 type: Self.cbUUID(characteristic.uuid),
                 properties: Self.properties(characteristic.properties),
                 value: nil,
-                permissions: Self.permissions(characteristic.properties)
+                permissions: Self.permissions(characteristic)
             )
             cbCharacteristic.descriptors = characteristic.descriptors.map { descriptor in
                 if descriptor.uuid == LocalDescriptor.userDescriptionUUID {
@@ -155,10 +155,16 @@ final class CoreBluetoothPeripheralManager: NSObject, PeripheralManagerPort, CBP
         return result
     }
 
-    private static func permissions(_ properties: Set<CharacteristicProperty>) -> CBAttributePermissions {
+    /// Encrypted 는 `.readable` · `.writeable` 대신 암호화 권한만 둔다. 둘을 같이 두면 어느 쪽이 이기는지 문서에 없다
+    nonisolated static func permissions(_ characteristic: LocalCharacteristic) -> CBAttributePermissions {
+        let properties = characteristic.properties
         var result: CBAttributePermissions = []
-        if properties.contains(.read) { result.insert(.readable) }
-        if !properties.isDisjoint(with: [.writeWithResponse, .writeWithoutResponse]) { result.insert(.writeable) }
+        if properties.contains(.read) {
+            result.insert(characteristic.readSecurity == .encrypted ? .readEncryptionRequired : .readable)
+        }
+        if !properties.isDisjoint(with: [.writeWithResponse, .writeWithoutResponse]) {
+            result.insert(characteristic.writeSecurity == .encrypted ? .writeEncryptionRequired : .writeable)
+        }
         return result
     }
 
