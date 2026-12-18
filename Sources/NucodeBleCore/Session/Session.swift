@@ -55,7 +55,7 @@ package final class Session {
     package init(peripheralID: PeripheralID, context: SessionContext) {
         self.peripheralID = peripheralID
         self.context = context
-        operations = OperationQueue(clock: context.clock, timeoutMilliseconds: Deadlines.operation)
+        operations = OperationQueue(clock: context.clock, timeoutMilliseconds: context.operationTimeoutMilliseconds)
         // 큐 기한이 지났다. 그 세대는 다시 쓰지 않고 링크를 끊는다
         operations.onPoison = { [weak self] failure in self?.dispatch(.operationsPoisoned(failure: failure)) }
         context.adapter.observe { [weak self] adapter in self?.adapterChanged(adapter) }

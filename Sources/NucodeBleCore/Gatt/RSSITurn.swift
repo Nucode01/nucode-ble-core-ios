@@ -7,11 +7,12 @@ package final class RSSITurn {
     /// 공개 생성(`BLEClientFactory`)이 쓰는 프로세스 공용 차례
     package static let process = RSSITurn()
 
-    /// 참가자 하나의 호출자 쪽: 기다릴 결과, 그 세션의 플랫폼 호출, 그 세션의 시계(기한)
+    /// 참가자 하나의 호출자 쪽: 기다릴 결과, 그 세션의 플랫폼 호출, 그 세션의 시계와 기한(차례는 client 사이에 공용이라 기한은 보낸 참가자 것을 쓴다)
     private struct Caller {
         let waiter: Waiter<Int>
         let start: @BLECoreActor () -> Void
         let clock: any BLEClock
+        let timeoutMilliseconds: Int
     }
 
     private var turn = RSSITurnCore.State()
@@ -25,6 +26,7 @@ package final class RSSITurn {
         _ peripheralID: PeripheralID,
         owner: AnyObject,
         clock: any BLEClock,
+        timeoutMilliseconds: Int,
         start: @escaping @BLECoreActor () -> Void
     ) -> Waiter<Int> {
         var joined: Waiter<Int>?
@@ -32,7 +34,7 @@ package final class RSSITurn {
             if let existing = self.callers[participant] {
                 joined = existing.waiter
             } else {
-                let created = Caller(waiter: Waiter<Int>(), start: start, clock: clock)
+                let created = Caller(waiter: Waiter<Int>(), start: start, clock: clock, timeoutMilliseconds: timeoutMilliseconds)
                 self.callers[participant] = created
                 joined = created.waiter
             }
@@ -70,7 +72,7 @@ package final class RSSITurn {
             case .send(let participant, let token):
                 guard let caller = callers[participant] else { break }
                 // 기한을 먼저 건다. 플랫폼이 동기로 답해도 차례가 먼저 끝나고 이 기한은 맞는 요청이 없어 무시된다
-                arm(token, clock: caller.clock)
+                arm(token, clock: caller.clock, timeoutMilliseconds: caller.timeoutMilliseconds)
                 caller.start()
             case .cancelDeadline:
                 deadline?.cancel()
@@ -88,11 +90,11 @@ package final class RSSITurn {
         return effects
     }
 
-    private func arm(_ token: UInt64, clock: any BLEClock) {
+    private func arm(_ token: UInt64, clock: any BLEClock, timeoutMilliseconds: Int) {
         deadline?.cancel()
         deadline = Task { @BLECoreActor [weak self] in
-            do { try await clock.sleep(milliseconds: Deadlines.operation) } catch { return }
-            self?.dispatch(.deadlineFired(token: token))
+            do { try await clock.sleep(milliseconds: timeoutMilliseconds) } catch { return }
+            self?.dispatch(.deadlineFired(token: token, timeoutMilliseconds: timeoutMilliseconds))
         }
     }
 }

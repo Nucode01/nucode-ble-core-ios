@@ -38,7 +38,8 @@ package enum RSSITurnCore {
     package enum Event: Sendable {
         case request(PeripheralID, owner: ObjectIdentifier)
         case platformResult(PeripheralID, Outcome)
-        case deadlineFired(token: UInt64)
+        /// 기한 값은 실패 메시지에만 쓴다
+        case deadlineFired(token: UInt64, timeoutMilliseconds: Int)
         case invalidate(PeripheralID, owner: ObjectIdentifier, failure: BLEFailure)
     }
 
@@ -63,11 +64,11 @@ package enum RSSITurnCore {
         case .platformResult(let peripheralID, let outcome):
             guard s.current?.peripheralID == peripheralID else { return (s, [.unmatched]) }
             finish(&s, &fx, outcome)
-        case .deadlineFired(let token):
+        case .deadlineFired(let token, let timeoutMilliseconds):
             guard s.current?.token == token else { break }
             finish(&s, &fx, .failure(BLEFailure(
                 code: .rssiReadTimeout,
-                message: "RSSI 요청이 \(Deadlines.operation)ms 안에 답하지 않았다"
+                message: "RSSI 요청이 \(timeoutMilliseconds)ms 안에 답하지 않았다"
             )))
         case .invalidate(let peripheralID, let owner, let failure):
             if var running = s.current, running.peripheralID == peripheralID {

@@ -8,7 +8,7 @@ extension Session {
     /// 호출자가 취소돼도 차례는 플랫폼 결과나 기한까지 그대로다
     package func readRSSI() async throws -> Int {
         try await admitReady()
-        let waiter = context.rssiTurn.request(peripheralID, owner: self, clock: context.clock) { [weak self] in
+        let waiter = context.rssiTurn.request(peripheralID, owner: self, clock: context.clock, timeoutMilliseconds: context.operationTimeoutMilliseconds) { [weak self] in
             self?.peripheral?.readRSSI()
         }
         return try await waiter.value()

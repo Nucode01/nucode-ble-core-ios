@@ -54,10 +54,18 @@ public struct ClientSnapshot: Sendable {
     }
 }
 
-/// 생성 옵션. restoreIdentifier 외 필드는 없다(ios-design §3·§9)
+/// 생성 옵션(ios-design §3·§9). 나중에 더하는 필드는 기본값이 있는 인자로 맨 끝에 더한다
 public struct BLEOptions: Hashable, Sendable {
     /// CoreBluetooth 상태 복원 식별자. nil 이면 상태 복원을 쓰지 않는다. 한 프로세스에서 같은 값을 두 번 쓰면 trap 한다
     public let restoreIdentifier: String?
-    /// 기본값은 상태 복원 없음
-    public init(restoreIdentifier: String? = nil) { self.restoreIdentifier = restoreIdentifier }
+    /// 작업 기한(밀리초). GATT 작업은 넘으면 `OPERATION_TIMEOUT`, RSSI 읽기는 `RSSI_READ_TIMEOUT` 이다.
+    /// 플랫폼에 보낸 때부터 센다. Android `BleConfig.operationTimeoutMillis` 와 같은 뜻이다
+    public let operationTimeoutMilliseconds: Int
+
+    /// 기본값은 상태 복원 없음, 작업 기한 5000ms. 기한이 0 이하이면 프로그래머 오류로 trap 한다
+    public init(restoreIdentifier: String? = nil, operationTimeoutMilliseconds: Int = 5000) {
+        precondition(operationTimeoutMilliseconds > 0, "operationTimeoutMilliseconds 는 0보다 커야 한다: \(operationTimeoutMilliseconds)")
+        self.restoreIdentifier = restoreIdentifier
+        self.operationTimeoutMilliseconds = operationTimeoutMilliseconds
+    }
 }

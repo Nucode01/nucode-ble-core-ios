@@ -29,17 +29,17 @@ final class RSSICommandTests: XCTestCase {
         return false
     }
 
-    private func makeClient() throws -> (DefaultBLEClient, FakeCentral, Session) {
+    private func makeClient(options: BLEOptions = BLEOptions()) throws -> (DefaultBLEClient, FakeCentral, Session) {
         let dir = try ClientTestSupport.contractDirectory(packageRoot: Self.packageRoot)
         let spec = try FakeDeviceSpec(profile: try dir.loadPeripheral(named: "probe"))
         let central = FakeCentral(spec: spec, clock: ScaledClock(scale: Support.scale))
-        let client = Support.makeClient { central }
+        let client = Support.makeClient(options: options) { central }
         client.start()
         return (client, central, client.runtime.registry.session(for: id))
     }
 
-    private func makeReady() async throws -> (DefaultBLEClient, FakeCentral, Session) {
-        let (client, central, session) = try makeClient()
+    private func makeReady(options: BLEOptions = BLEOptions()) async throws -> (DefaultBLEClient, FakeCentral, Session) {
+        let (client, central, session) = try makeClient(options: options)
         _ = try await client.connect(id, options: ConnectOptions())
         let ready = await waitUntil { isReady(session) }
         XCTAssertTrue(ready)
@@ -108,6 +108,21 @@ final class RSSICommandTests: XCTestCase {
         central.peripheral.answersRSSI = true
         let next = await rssi(session)
         XCTAssertEqual(next, "-50")
+        client.close()
+    }
+
+    /// 세션이 client 옵션 기한으로 차례를 요청한다(CANDIDATE-39)
+    func testTimeoutUsesClientOptionDeadline() async throws {
+        let (client, central, session) = try await makeReady(options: BLEOptions(operationTimeoutMilliseconds: 1200))
+        central.peripheral.answersRSSI = false
+        do {
+            _ = try await session.readRSSI()
+            XCTFail("RSSI_READ_TIMEOUT 이어야 한다")
+        } catch let error as BLEError {
+            XCTAssertEqual(error.failure.code.value, "RSSI_READ_TIMEOUT")
+            XCTAssertEqual(error.failure.message, "RSSI 요청이 1200ms 안에 답하지 않았다")
+        }
+        XCTAssertTrue(isReady(session))
         client.close()
     }
 

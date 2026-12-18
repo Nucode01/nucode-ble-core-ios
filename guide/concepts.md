@@ -136,7 +136,7 @@ BLEError                      ← throw 되는 타입
 
 ## 3.9 시간 제한
 
-값은 바꿀 수 없습니다(Android 기본값과 같습니다).
+작업 기한만 `BLEOptions(operationTimeoutMilliseconds:)` 로 바꿉니다(기본 5000, 0 이하는 trap). 나머지 값은 바꿀 수 없습니다(Android 기본값과 같습니다).
 
 | 단계 | 제한 | 넘기면 |
 |---|---|---|
@@ -145,6 +145,7 @@ BLEError                      ← throw 되는 타입
 | 저장된 ID 로 기기 찾기 스캔 | 3초 | `PERIPHERAL_NOT_FOUND`(throw) |
 | 서비스 탐색 | 10초 | `SERVICE_DISCOVERY_TIMEOUT` |
 | 설정(구독 복원) | 10초 | `CONFIGURATION_TIMEOUT` |
-| GATT 작업 하나(write 는 조각마다) | 5초 | `OPERATION_TIMEOUT` — **연결도 끊습니다**(응답 없는 기기의 줄을 비우려는 것) |
+| GATT 작업 하나(write 는 조각마다) | 작업 기한(기본 5초) | `OPERATION_TIMEOUT` — **연결도 끊습니다**(응답 없는 기기의 줄을 비우려는 것) |
+| RSSI 읽기(`readRSSI()`) | 작업 기한(기본 5초) | `RSSI_READ_TIMEOUT` — 연결은 유지합니다 |
 | 해제 정리 | 5초 | 강제로 `disconnected` 로 끝내고 진단 이벤트 |
 | 어댑터 상태 판정 대기(`.unknown`) | 2초 | `ADAPTER_UNAVAILABLE` |

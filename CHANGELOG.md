@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `BLEOptions.operationTimeoutMilliseconds`(CANDIDATE-39): 작업 기한(밀리초, 기본 5000). Android `BleConfig.operationTimeoutMillis` 와 같은 뜻이다.
+  - GATT 작업 하나(write 는 조각마다)의 `OPERATION_TIMEOUT` 과 `readRSSI()` 의 `RSSI_READ_TIMEOUT` 기한이 이 값을 쓴다. 플랫폼에 보낸 때부터 센다.
+  - 0 이하는 `init` 에서 trap 한다(프로그래머 오류). Android `BleConfig` 의 `require` 와 같다.
+  - RSSI 요청 차례는 프로세스 공용이다. 기한은 그 요청을 보낸 client 의 값이다.
+  - 링크 · 탐색 · 설정 · 해제 정리 기한은 바꿀 수 없다. 작업별 기한은 없다(CANDIDATE-1).
+
 ## 0.9.0 (2026-12-18)
 
 `LocalCharacteristic` 에 속성 보안 인자가 생겨 minor 를 올렸다. `NucodeBleCore` 의 공개 API 는 바뀌지 않았다.

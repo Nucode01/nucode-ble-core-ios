@@ -37,7 +37,8 @@ package final class BLERuntime: CentralPortDelegate {
         let adapter = AdapterMonitor(clock: clock)
         let events = EventHub<BLEEvent>()
         let scanner = BLEScanner(clock: clock)
-        let context = SessionContext(adapter: adapter, scanner: scanner, events: events, clock: clock, rssiTurn: rssiTurn)
+        let context = SessionContext(adapter: adapter, scanner: scanner, events: events, clock: clock, rssiTurn: rssiTurn,
+                                     operationTimeoutMilliseconds: options.operationTimeoutMilliseconds)
         self.adapter = adapter
         self.events = events
         self.scanner = scanner
