@@ -139,7 +139,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: kr.co.nucode.probe.AdapterToggleProbeTests
-  # 측정 프로브 peripheral 기기 확인(512 초과 쓰기 대상 · 여러 central 대상 · central). 실행: xcodebuild test -scheme PeripheralProbes -only-testing:PeripheralProbesTests/PeripheralProbes/<시험>
+  # 측정 프로브 peripheral 기기 확인(512 초과 쓰기 대상 · 여러 central 대상 · central · 속성 보안 대상). 실행: xcodebuild test -scheme PeripheralProbes -only-testing:PeripheralProbesTests/PeripheralProbes/<시험>
   PeripheralProbesTests:
     type: bundle.unit-test
     platform: iOS

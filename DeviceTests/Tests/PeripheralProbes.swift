@@ -8,6 +8,8 @@ import XCTest
 /// - testReqErrTarget: lab 을 올리고 광고한 채 BLE_PROBE_SECONDS(기본 90) 동안 events 를 남긴다(상대의 512 초과 쓰기 응답 확인)
 /// - testMultiTarget: 서로 다른 central 2개의 lab.tx 구독을 최대 BLE_PROBE_SECONDS(기본 120) 기다린 뒤 notify 01 을 한 번 보낸다
 /// - testMultiCentral: ble-core central 로 lab 을 찾아 구독하고 알림을 최대 BLE_PROBE_SECONDS(기본 120) 기다린다
+/// - testSecurityTarget: sec 서비스(A: Read · Write 둘 다 Encrypted, B: Read · Notify 읽기만 Encrypted)를 올리고 광고한 채
+///   BLE_PROBE_SECONDS(기본 120) 동안 events 를 남긴다. 상대는 페어링하지 않은 central 이고 페어링 창은 누르지 않는다
 /// 기록 줄 `PROBE|ios|<시험>|<종류>|<값>`. 시각이 붙는 줄은 `PROBE|ios|<시험>|<ms>|<종류>|<값>`
 final class PeripheralProbes: XCTestCase {
     static let service = BLEUUID(string: "c3a70000-5b1e-4f7a-9c2d-37a1b2c3d400")!
@@ -19,6 +21,19 @@ final class PeripheralProbes: XCTestCase {
         LocalService(uuid: service, characteristics: [
             LocalCharacteristic(uuid: tx, properties: [.read, .notify], value: Data([0x00])),
             LocalCharacteristic(uuid: rx, properties: [.read, .writeWithResponse, .writeWithoutResponse], value: Data()),
+        ])
+    }
+
+    /// 속성 보안 확인용 서비스(lab 과 따로 둔다)
+    static let secService = BLEUUID(string: "c3a70100-5b1e-4f7a-9c2d-37a1b2c3d400")!
+    static let secA = BLEUUID(string: "c3a70101-5b1e-4f7a-9c2d-37a1b2c3d400")!
+    static let secB = BLEUUID(string: "c3a70102-5b1e-4f7a-9c2d-37a1b2c3d400")!
+
+    static var sec: LocalService {
+        LocalService(uuid: secService, characteristics: [
+            LocalCharacteristic(uuid: secA, properties: [.read, .writeWithResponse], value: Data([0xA0]),
+                                readSecurity: .encrypted, writeSecurity: .encrypted),
+            LocalCharacteristic(uuid: secB, properties: [.read, .notify], value: Data([0xB0]), readSecurity: .encrypted),
         ])
     }
 
@@ -120,10 +135,33 @@ final class PeripheralProbes: XCTestCase {
         print("PROBE|ios|multiCentral|disconnect|ok")
     }
 
+    // MARK: 4. 속성 보안: 대상
+
+    /// 확인 (1): 페어링하지 않은 central 이 sec.a 를 읽고 쓸 때 OS 가 페어링을 요청하는지, 누르지 않으면 central 이 받는 ATT 오류,
+    /// 모듈에 Read · Write 사건이 오지 않는지. 확인 (2): sec.b 구독에 iOS 가 암호화를 요구하는지(Subscribed 사건이 오는지).
+    /// 페어링 요청 여부와 ATT 오류는 상대 central 기록에서 본다. 이 시험은 모듈이 받은 사건만 남긴다
+    func testSecurityTarget() async throws {
+        let log = ProbeLog("securityTarget")
+        let peripheral = try await Self.advertise(Self.sec, log)
+        defer { peripheral.close() }
+        print("PROBE|ios|securityTarget|ready")
+        try await Task.sleep(for: .seconds(Self.seconds(default: 120)))
+        let events = log.values("event")
+        let sec = events.filter { $0.contains("sec.") }
+        print("PROBE|ios|securityTarget|summary|events=\(sec.joined(separator: ","))")
+        print("PROBE|ios|securityTarget|summary|aReadWrite=\(sec.contains { $0.hasPrefix("Read sec.a") || $0.hasPrefix("Write sec.a") } ? "seen" : "none")")
+        print("PROBE|ios|securityTarget|summary|bSubscribed=\(sec.contains { $0.hasPrefix("Subscribed sec.b") } ? "seen" : "none")")
+    }
+
     // MARK: 도우미
 
     /// start → Ready → lab 추가 → 광고. 관찰은 `log` 에 남긴다
     static func advertiseLab(_ log: ProbeLog) async throws -> any BLEPeripheral {
+        try await advertise(lab, log)
+    }
+
+    /// start → Ready → 서비스 추가 → 그 서비스 UUID 로 광고
+    static func advertise(_ service: LocalService, _ log: ProbeLog) async throws -> any BLEPeripheral {
         let peripheral = BLEPeripheralFactory.make()
         log.watch(peripheral)
         let adapter = peripheral.adapterStates
@@ -132,8 +170,8 @@ final class PeripheralProbes: XCTestCase {
             peripheral.close()
             throw XCTSkip("adapter not ready")
         }
-        try await peripheral.addService(lab)
-        try await peripheral.startAdvertising(AdvertiseRequest(serviceUUIDs: [service]))
+        try await peripheral.addService(service)
+        try await peripheral.startAdvertising(AdvertiseRequest(serviceUUIDs: [service.uuid]))
         return peripheral
     }
 
@@ -208,6 +246,8 @@ final class ProbeLog: @unchecked Sendable {
             switch ref?.characteristicUUID {
             case PeripheralProbes.tx: "lab.tx"
             case PeripheralProbes.rx: "lab.rx"
+            case PeripheralProbes.secA: "sec.a"
+            case PeripheralProbes.secB: "sec.b"
             default: ref.map { "\($0.characteristicUUID)" } ?? "?"
             }
         }

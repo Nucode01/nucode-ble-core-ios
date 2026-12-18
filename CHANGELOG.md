@@ -8,6 +8,7 @@
   - `.encrypted` 는 CoreBluetooth `.readEncryptionRequired` · `.writeEncryptionRequired` 로 올린다. 해당 속성(Read, Write 둘 중 하나)이 없으면 그 값은 무시한다.
   - 페어링하지 않은 central 의 접근에는 OS 가 페어링을 요청하고, 모듈은 그 요청을 받지 않는다. 페어링 · 본딩은 OS 가 한다.
   - descriptor 보안과 인증(MITM) 수준은 없다. `CBMutableDescriptor` 에 권한이 없다.
+- 측정 프로브: `PeripheralProbes` 의 `testSecurityTarget`. 암호화 characteristic 에 페어링하지 않은 central 이 접근할 때 모듈이 받은 사건을 남긴다.
 
 `NucodeBleCore` 는 바뀌지 않았다.
 
